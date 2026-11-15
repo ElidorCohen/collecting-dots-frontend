@@ -45,6 +45,18 @@
 .connector { position: absolute; z-index: 10; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--orange); opacity: 0; }
 .stage [data-demo-line], .footer { opacity: 0; }
 .stage[data-demo-ready="true"] button, .sleeve[data-live="true"] button { pointer-events: auto; }
+/* Once arrived, the whole section takes dropped tracks; with a mouse a click anywhere chooses them */
+.stage[data-demo-ready="true"] { pointer-events: auto; }
+@media (hover: hover) and (pointer: fine) {
+  .stage[data-demo-ready="true"] { cursor: pointer; }
+  .stage[data-demo-ready="true"]:hover .sleeveCaption { color: #fa806b; }
+  .stage[data-demo-ready="true"]:hover .sleeveCaption > svg { transform: translate(3px, -3px); }
+  .touchOnly { display: none; }
+}
+@media (hover: none), (pointer: coarse) { .fineOnly { display: none; } }
+.dropOverlay { position: absolute; inset: 16px; z-index: 60; display: grid; place-items: center; border: 2px dashed var(--orange); border-radius: 24px; background: #172019eb; color: var(--paper); text-align: center; pointer-events: none; }
+.dropOverlay strong { display: block; font: 400 clamp(36px, 6vw, 88px)/.9 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.03em; }
+.dropOverlay span { display: block; margin-top: 18px; color: #b6bcaa; font: 12px/1.4 var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .04em; }
 .section :focus-visible { outline: 2px solid var(--paper); outline-offset: 8px; }
 
 .dialog { --paper: #eee8dd; --ink: #172019; --orange: #fa553c; width: min(1080px, calc(100vw - 48px)); max-width: none; max-height: calc(100svh - 48px); padding: 0; border: 0; color: var(--ink); background: var(--paper); overflow: auto; }

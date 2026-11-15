@@ -6,18 +6,22 @@ import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { ArrowUpRight, ArrowDown } from "lucide-react"
 import DemoSubmissionForm from "./demo-submission-form"
+import { DEMO_ACCEPT } from "@/lib/demo-submission"
 import { SLEEVE_DOT } from "@/lib/demo-sleeve"
 import styles from "./collecting-dots-demos.module.css"
 
 gsap.registerPlugin(useGSAP, ScrollTrigger)
 const clamp = gsap.utils.clamp(0, 1)
 const smooth = (value: number) => { const t = clamp(value); return t * t * (3 - 2 * t) }
+const FINE_POINTER = "(hover: hover) and (pointer: fine)"
+const carriesFiles = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes("Files")
 
 export default function CollectingDotsDemos() {
   const sectionRef = useRef<HTMLElement>(null), stageRef = useRef<HTMLDivElement>(null), matteRef = useRef<HTMLDivElement>(null), roomRef = useRef<HTMLDivElement>(null)
   const sleeveRef = useRef<HTMLDivElement>(null), coverRef = useRef<HTMLSpanElement>(null), holeRef = useRef<HTMLSpanElement>(null), connectorRef = useRef<HTMLSpanElement>(null), footerRef = useRef<HTMLElement>(null)
   const enter = useRef<() => void>(() => undefined)
   const [open, setOpen] = useState(false), [incoming, setIncoming] = useState<File[]>([]), [dragging, setDragging] = useState(false)
+  const pickerRef = useRef<HTMLInputElement>(null), dragDepth = useRef(0)
   const [loading, setLoading] = useState(true), [enabled, setEnabled] = useState(true)
   useEffect(() => {
     const controller = new AbortController()
@@ -123,18 +127,47 @@ export default function CollectingDotsDemos() {
     return () => { cancel(); inputs.forEach(type => window.removeEventListener(type, cancel)) }
   }, [])
 
+  // Choosing or dropping tracks opens the form with them already in it; while closed or loading the form explains why
+  function chooseTracks() {
+    if (loading || !enabled) { setOpen(true); return }
+    pickerRef.current?.click()
+  }
+  function receive(files: File[]) {
+    if (!files.length) return
+    setIncoming(files); setOpen(true)
+  }
+  // With a mouse, the whole arrived section is the button; on touch a stray tap while scrolling must not open the picker
+  function stageClick(event: React.MouseEvent<HTMLDivElement>) {
+    if (event.currentTarget.dataset.demoReady !== "true" || !window.matchMedia(FINE_POINTER).matches) return
+    if ((event.target as HTMLElement).closest("a, button, input")) return
+    chooseTracks()
+  }
+  const dragHandlers = {
+    onDragEnter: (event: React.DragEvent) => { if (!carriesFiles(event)) return; event.preventDefault(); dragDepth.current++; setDragging(true) },
+    onDragOver: (event: React.DragEvent) => { if (!carriesFiles(event)) return; event.preventDefault(); event.dataTransfer.dropEffect = "copy" },
+    onDragLeave: (event: React.DragEvent) => { if (!carriesFiles(event)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false) },
+    onDrop: (event: React.DragEvent) => {
+      if (!carriesFiles(event)) return
+      event.preventDefault(); dragDepth.current = 0; setDragging(false)
+      if (loading || !enabled) { setOpen(true); return }
+      receive(Array.from(event.dataTransfer.files))
+    },
+  }
+
   return <>
     <section id="demo-submission" className={styles.section} ref={sectionRef} aria-labelledby="cd-demo-title">
-      <div className={styles.stage} ref={stageRef} data-demo-stage>
+      <div className={styles.stage} ref={stageRef} data-demo-stage onClick={stageClick} {...dragHandlers}>
         <div className={styles.matte} ref={matteRef} aria-hidden="true" /><div className={styles.room} ref={roomRef} aria-hidden="true"><span>Every record<br />starts somewhere.</span></div>
         <div className={styles.heading}><p className={styles.micro} data-demo-line>The next dot could be yours / Demos</p><h2 id="cd-demo-title"><span data-demo-line>DROP IT</span><span data-demo-line>LIKE IT’S</span><span data-demo-line>DOT<span className={styles.titlePeriod}>.</span></span></h2><p className={styles.introduction} data-demo-line>A new sound. A different perspective.<br /> Send us something only you could make.</p></div>
         <div className={styles.sleeve} ref={sleeveRef} data-demo-sleeve data-dragging={dragging}>
-          <button className={styles.sleeveButton} aria-haspopup="dialog" aria-label="Drop it like it’s dot — open demo submission" onClick={() => setOpen(true)} onDragOver={event => { event.preventDefault(); if (enabled) setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); if (!loading && enabled) { setIncoming(Array.from(event.dataTransfer.files)); setOpen(true) } }}>
+          <button className={styles.sleeveButton} aria-label={enabled ? "Choose your demo tracks" : "Demo submissions are closed — find out more"} onClick={chooseTracks}>
             <span className={styles.cover} ref={coverRef}><span className={styles.coverShadow} aria-hidden="true"><i /></span><span className={styles.coverFace}><span className={styles.sleeveLabel}><span>Collecting Dots Records</span><span>Original music / New discoveries</span></span><span className={styles.sleeveBottom}><span>Your sound<br />belongs here.</span><ArrowDown size={24} /><span className={styles.barcode} aria-hidden="true" /></span></span><span className={styles.recordHole} ref={holeRef} data-demo-handoff-dot aria-hidden="true" /></span>
-            <span className={styles.sleeveCaption} data-demo-line><span>{loading ? "Opening the inbox…" : enabled ? "Choose your tracks" : "Submissions are taking a breather"}<small>MP3 / WAV · Up to 10 tracks · 150 MB each</small></span><ArrowUpRight size={23} /></span>
+            <span className={styles.sleeveCaption} data-demo-line><span>{loading ? "Opening the inbox…" : enabled ? <><span className={styles.fineOnly}>Click anywhere or drop your tracks</span><span className={styles.touchOnly}>Choose your tracks</span></> : "Submissions are taking a breather"}<small>MP3 / WAV · Up to 10 tracks · 150 MB each</small></span><ArrowUpRight size={23} /></span>
           </button>
         </div>
         <footer className={styles.footer} ref={footerRef}><p>Independent minds.<br /><span>A shared frequency.</span></p><span className={styles.dotSignature} aria-hidden="true">{[0, 1, 2, 3, 4, 5, 6].map(dot => <i key={dot} />)}<span>→</span></span><p>From your studio<br /><span>to our collection.</span></p></footer>
+        {dragging && <div className={styles.dropOverlay} aria-hidden="true"><div>{enabled ? <><strong>Drop your tracks</strong><span>MP3 / WAV · Up to 10 tracks · 150 MB each</span></> : <><strong>Submissions are closed</strong><span>Back for more soon</span></>}</div></div>}
+        <input ref={pickerRef} type="file" accept={DEMO_ACCEPT} multiple hidden aria-label="Choose demo audio files" onChange={event => { receive(Array.from(event.target.files || [])); event.target.value = "" }} />
         <span ref={connectorRef} className={styles.connector} data-demo-connector aria-hidden="true" />
       </div>
     </section>
