@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { SpotifyService } from '@/lib/services/spotify';
-import { DeezerService } from '@/lib/services/deezer';
+import { getEnrichedPlaylist } from '@/lib/services/playlist-cache';
 
 // Hardcoded playlist URL for easy testing
 const DEFAULT_PLAYLIST_URL = 'https://open.spotify.com/playlist/253UKTc95dhq8FvVbLvroJ';
@@ -11,46 +10,17 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const playlist_url = searchParams.get('playlist_url') || DEFAULT_PLAYLIST_URL;
 
-    const spotifyService = new SpotifyService();
-    const deezerService = new DeezerService();
-    
-    const playlistData = await spotifyService.getPlaylistData(playlist_url);
-
-    // Extract all ISRCs from tracks
-    const isrcs = playlistData.tracks
-      .map(track => track.track.isrc)
-      .filter((isrc): isrc is string => isrc !== null && isrc !== undefined);
-
-    // Fetch Deezer previews for all tracks
-    const deezerPreviews = await deezerService.getTrackPreviewsByIsrcs(isrcs);
-
-    // Enrich tracks with Deezer preview URLs
-    const enrichedTracks = playlistData.tracks.map(track => {
-      const isrc = track.track.isrc;
-      const deezerResult = isrc ? deezerPreviews.get(isrc) : null;
-      
-      return {
-        ...track,
-        track: {
-          ...track.track,
-          // Use Deezer preview if Spotify's is null, otherwise prefer Spotify's
-          preview_url: track.track.preview_url || deezerResult?.previewUrl || null,
-          deezer_preview_url: deezerResult?.previewUrl || null,
-          deezer_track_id: deezerResult?.deezerTrackId || null,
-        },
-      };
-    });
-
-    const enrichedPlaylistData = {
-      ...playlistData,
-      tracks: enrichedTracks,
-    };
+    const enrichedPlaylistData = await getEnrichedPlaylist(playlist_url);
+    const playlistData = enrichedPlaylistData;
 
     const response = NextResponse.json({
       success: true,
       data: enrichedPlaylistData,
       message: `Successfully retrieved data for playlist: ${playlistData.playlist_info.name}`,
     });
+
+    // Preview links last about 15 minutes, so the edge may reuse this answer for 5 (plus 1 while refreshing)
+    response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=60');
 
     // Add CORS headers
     const origin = request.headers.get('origin');
@@ -102,40 +72,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
     const playlist_url = body.playlist_url || DEFAULT_PLAYLIST_URL;
 
-    const spotifyService = new SpotifyService();
-    const deezerService = new DeezerService();
-    
-    const playlistData = await spotifyService.getPlaylistData(playlist_url);
-
-    // Extract all ISRCs from tracks
-    const isrcs = playlistData.tracks
-      .map(track => track.track.isrc)
-      .filter((isrc): isrc is string => isrc !== null && isrc !== undefined);
-
-    // Fetch Deezer previews for all tracks
-    const deezerPreviews = await deezerService.getTrackPreviewsByIsrcs(isrcs);
-
-    // Enrich tracks with Deezer preview URLs
-    const enrichedTracks = playlistData.tracks.map(track => {
-      const isrc = track.track.isrc;
-      const deezerResult = isrc ? deezerPreviews.get(isrc) : null;
-      
-      return {
-        ...track,
-        track: {
-          ...track.track,
-          // Use Deezer preview if Spotify's is null, otherwise prefer Spotify's
-          preview_url: track.track.preview_url || deezerResult?.previewUrl || null,
-          deezer_preview_url: deezerResult?.previewUrl || null,
-          deezer_track_id: deezerResult?.deezerTrackId || null,
-        },
-      };
-    });
-
-    const enrichedPlaylistData = {
-      ...playlistData,
-      tracks: enrichedTracks,
-    };
+    const enrichedPlaylistData = await getEnrichedPlaylist(playlist_url);
+    const playlistData = enrichedPlaylistData;
 
     const response = NextResponse.json({
       success: true,

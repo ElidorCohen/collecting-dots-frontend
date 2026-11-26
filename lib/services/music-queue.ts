@@ -1,6 +1,4 @@
-import { SpotifyService } from "@/lib/services/spotify"
-import { DeezerService } from "@/lib/services/deezer"
-import { LABEL_PLAYLIST } from "@/lib/releases"
+import { getEnrichedPlaylist } from "@/lib/services/playlist-cache"
 
 /** A playlist track the site music can play: Deezer ids are stable, so the list can be cached for hours. */
 export interface MusicTrack { title: string; artist: string; deezerId: number }
@@ -11,19 +9,17 @@ let cached: { at: number; tracks: MusicTrack[] } | null = null
 let building: Promise<MusicTrack[]> | null = null
 
 async function build(): Promise<MusicTrack[]> {
-  const playlist = await new SpotifyService().getPlaylistData(LABEL_PLAYLIST)
-  const isrcs = playlist.tracks.map(row => row.track.isrc).filter((isrc): isrc is string => Boolean(isrc))
-  const deezer = await new DeezerService().getTrackPreviewsByIsrcs(isrcs)
+  // The same shared lookup the releases catalog uses, so the two never run side by side
+  const playlist = await getEnrichedPlaylist()
   const albums = new Set<string>()
   // Most played first, one track per release, like the releases section
   return [...playlist.tracks]
     .sort((a, b) => (b.track.popularity ?? 0) - (a.track.popularity ?? 0))
     .flatMap(({ track }) => {
-      const found = track.isrc ? deezer.get(track.isrc) : undefined
       const album = track.album?.id || track.id
-      if (!found?.deezerTrackId || !found.previewUrl || albums.has(album)) return []
+      if (!track.deezer_track_id || !track.deezer_preview_url || albums.has(album)) return []
       albums.add(album)
-      return [{ title: track.name, artist: track.artists.map(artist => artist.name).join(", ") || "Collecting Dots", deezerId: found.deezerTrackId }]
+      return [{ title: track.name, artist: track.artists.map(artist => artist.name).join(", ") || "Collecting Dots", deezerId: track.deezer_track_id }]
     })
     .slice(0, MAX_TRACKS)
 }
