@@ -88,7 +88,9 @@ export default function CollectingDotsDemos() {
           dotScaleX(scale); dotScaleY(scale)
           dotOpacity(t > 0 && t < 1 ? 1 : 0); holeOpacity(t >= 1 ? 1 : 0)
           if (source) source.dataset.demoDeparted = String(intro > 0)
-          stage.dataset.demoReady = String(intro >= .99); stage.dataset.demoProgress = String(clock.progress)
+          // Clickable as soon as the orange matte covers the screen (intro .64), not only once the entrance ends;
+          // before that the section underneath still shows and keeps its clicks
+          stage.dataset.demoReady = String(intro >= .64); stage.dataset.demoProgress = String(clock.progress)
           if (header) header.dataset.demoBridge = String(intro > 0 && intro < .65)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })

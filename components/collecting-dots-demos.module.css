@@ -45,7 +45,7 @@
 .connector { position: absolute; z-index: 10; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--orange); opacity: 0; }
 .stage [data-demo-line], .footer { opacity: 0; }
 .stage[data-demo-ready="true"] button, .sleeve[data-live="true"] button { pointer-events: auto; }
-/* Once arrived, the whole section takes dropped tracks; with a mouse a click anywhere chooses them */
+/* Once the matte covers the screen, the whole section takes dropped tracks; with a mouse a click anywhere chooses them */
 .stage[data-demo-ready="true"] { pointer-events: auto; }
 @media (hover: hover) and (pointer: fine) {
   .stage[data-demo-ready="true"] { cursor: pointer; }
