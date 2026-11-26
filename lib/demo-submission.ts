@@ -1,6 +1,7 @@
 export const MAX_DEMO_FILES = 10
 export const MAX_DEMO_BYTES = 150 * 1024 * 1024
-export const DEMOS_CLOSED_MESSAGE = "We're currently under high load and will be accepting demos again soon."
+export const DEMOS_CLOSED_MESSAGE = "We're not taking demos right now. Check back soon."
+export const DEMO_UPLOAD_FAILED_MESSAGE = "Something went wrong on our side. Please try again in a moment."
 export const DEMO_ACCEPT = ".mp3,.wav,audio/mpeg,audio/wav"
 export type DemoTrack = { file: File; trackTitle: string }
 export type DemoDetails = { artistName: string; fullName: string; email: string; instagram: string; beatport: string; facebook: string; x: string }

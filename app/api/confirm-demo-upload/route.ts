@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { DropboxService, DemoMetadata } from '@/lib/services/dropbox';
 import { EmailService } from '@/lib/services/email';
 import { getDemoSubmissionEnabled } from '@/lib/redis';
+import { DEMO_UPLOAD_FAILED_MESSAGE, DEMOS_CLOSED_MESSAGE } from '@/lib/demo-submission';
 
-const DEMO_SUBMISSION_DISABLED_MESSAGE = "We're currently under high load and will be accepting demos again soon.";
 
 // Helper function to add CORS headers
 function addCorsHeaders(response: NextResponse, request: NextRequest): NextResponse {
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
         const isDemoSubmissionEnabled = await getDemoSubmissionEnabled();
         if (!isDemoSubmissionEnabled) {
             const response = NextResponse.json(
-                { error: DEMO_SUBMISSION_DISABLED_MESSAGE },
+                { error: DEMOS_CLOSED_MESSAGE },
                 { status: 503 }
             );
             return addCorsHeaders(response, request);
@@ -152,7 +152,7 @@ export async function POST(request: NextRequest) {
     } catch (error: any) {
         console.error('Error confirming demo upload:', error);
         const response = NextResponse.json(
-            { error: error.message || 'Internal server error' },
+            { error: DEMO_UPLOAD_FAILED_MESSAGE },
             { status: 500 }
         );
         return addCorsHeaders(response, request);

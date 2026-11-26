@@ -28,7 +28,8 @@ export default function CollectingDotsDemos() {
     void fetch("/api/settings/demo-submission-enabled", { cache: "no-store", signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error("Could not load submission availability")
       const data = await response.json(); setEnabled(Boolean(data.enabled))
-    }).catch(() => { if (!controller.signal.aborted) setEnabled(true) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    })// If the check fails the uploads would fail too, so show the closed state rather than a form that cannot send
+    .catch(() => { if (!controller.signal.aborted) setEnabled(false) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [])
 
@@ -151,7 +152,8 @@ export default function CollectingDotsDemos() {
     onDrop: (event: React.DragEvent) => {
       if (!carriesFiles(event)) return
       event.preventDefault(); dragDepth.current = 0; setDragging(false)
-      if (loading || !enabled) { setOpen(true); return }
+      // While the check is still running the tracks are kept; the form shows them once the inbox turns out open
+      if (!loading && !enabled) { setOpen(true); return }
       receive(Array.from(event.dataTransfer.files))
     },
   }
@@ -164,7 +166,7 @@ export default function CollectingDotsDemos() {
         <div className={styles.sleeve} ref={sleeveRef} data-demo-sleeve data-dragging={dragging}>
           <button className={styles.sleeveButton} aria-label={enabled ? "Choose your demo tracks" : "Demo submissions are closed — find out more"} onClick={chooseTracks}>
             <span className={styles.cover} ref={coverRef}><span className={styles.coverShadow} aria-hidden="true"><i /></span><span className={styles.coverFace}><span className={styles.sleeveLabel}><span>Collecting Dots Records</span><span>Original music / New discoveries</span></span><span className={styles.sleeveBottom}><span>Your sound<br />belongs here.</span><ArrowDown size={24} /><span className={styles.barcode} aria-hidden="true" /></span></span><span className={styles.recordHole} ref={holeRef} data-demo-handoff-dot aria-hidden="true" /></span>
-            <span className={styles.sleeveCaption} data-demo-line><span>{loading ? "Opening the inbox…" : enabled ? <><span className={styles.fineOnly}>Click anywhere or drop your tracks</span><span className={styles.touchOnly}>Choose your tracks</span></> : "Submissions are taking a breather"}<small>MP3 / WAV · Up to 10 tracks · 150 MB each</small></span><ArrowUpRight size={23} /></span>
+            <span className={styles.sleeveCaption} data-demo-line><span>{loading ? "Opening the inbox…" : enabled ? <><span className={styles.fineOnly}>Click anywhere or drop your tracks</span><span className={styles.touchOnly}>Choose your tracks</span></> : "Submissions are closed"}<small>{enabled || loading ? "MP3 / WAV · Up to 10 tracks · 150 MB each" : "Back for more soon"}</small></span><ArrowUpRight size={23} /></span>
           </button>
         </div>
         <footer className={styles.footer} ref={footerRef}><p>Independent minds.<br /><span>A shared frequency.</span></p><span className={styles.dotSignature} aria-hidden="true">{[0, 1, 2, 3, 4, 5, 6].map(dot => <i key={dot} />)}<span>→</span></span><p>From your studio<br /><span>to our collection.</span></p></footer>
