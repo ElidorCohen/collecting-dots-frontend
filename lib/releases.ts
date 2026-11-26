@@ -71,3 +71,14 @@ export async function fetchLabelReleases(signal: AbortSignal): Promise<LabelRele
   if (!response.ok || !result.success || !Array.isArray(result.data?.tracks)) throw new Error("Releases unavailable")
   return mapLabelReleases(result.data.tracks)
 }
+
+// One playlist request shared by the releases section and the site music; a failed one is not kept.
+let shared: { at: number; request: Promise<LabelRelease[]> } | null = null
+export function sharedLabelReleases(maxAge = 5 * 60_000): Promise<LabelRelease[]> {
+  if (!shared || Date.now() - shared.at > maxAge) {
+    const request = fetchLabelReleases(new AbortController().signal)
+    shared = { at: Date.now(), request }
+    request.catch(() => { if (shared?.request === request) shared = null })
+  }
+  return shared.request
+}

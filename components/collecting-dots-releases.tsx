@@ -5,7 +5,7 @@ import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Pause, Play, Search, Share2, X } from "lucide-react"
-import { fetchLabelReleases, selectFeaturedReleases, LABEL_PLAYLIST, type LabelRelease } from "@/lib/releases"
+import { fetchLabelReleases, sharedLabelReleases, selectFeaturedReleases, LABEL_PLAYLIST, type LabelRelease } from "@/lib/releases"
 import styles from "./collecting-dots-releases.module.css"
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
@@ -55,7 +55,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
     const controller = new AbortController()
     setLoading(true)
     setFailed(false)
-    fetchLabelReleases(controller.signal).then(setReleases).catch(() => {
+    sharedLabelReleases().then(latest => { if (!controller.signal.aborted) setReleases(latest) }).catch(() => {
       if (!controller.signal.aborted) setFailed(true)
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
