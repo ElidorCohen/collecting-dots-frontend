@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { fetchLabelReleases, selectFeaturedReleases, sharedLabelReleases, type LabelRelease } from "@/lib/releases"
 import styles from "./site-music.module.css"
 
 // Deezer preview links are signed and expire about 15 minutes after the playlist is fetched.
@@ -13,24 +12,48 @@ const expiry = (url: string) => {
 const PAUSED_KEY = "cd-music-paused"
 const VOLUME = 0.55
 
+type Track = { title: string; artist: string; deezerId: number }
+
 /**
  * Label music for the whole site: 30-second previews from the Collecting Dots playlist, one after another.
+ * Only the short track list (cached at the edge) and the first track's link are needed to start; the next
+ * track's link and audio are fetched while the current one plays.
  * Browsers only allow sound after the visitor's first click, tap or key press, so it starts on the
  * first of those (or straight away where the browser allows it). Other sound on the page, such as a
  * release preview, holds it, and it carries on when that stops.
  */
 export default function SiteMusic() {
   const audioRef = useRef<HTMLAudioElement>(null), buttonRef = useRef<HTMLButtonElement>(null)
-  const queue = useRef<LabelRelease[]>([]), index = useRef(0), retried = useRef<string | null>(null)
+  const queue = useRef<Track[]>([]), index = useRef(0), retried = useRef<number | null>(null)
+  const links = useRef(new Map<number, Promise<string | null>>()), warm = useRef<HTMLAudioElement | null>(null), skips = useRef(0)
   const wanted = useRef(false), held = useRef<HTMLMediaElement | null>(null), fade = useRef(0)
-  const [track, setTrack] = useState<LabelRelease | null>(null)
+  const [track, setTrack] = useState<Track | null>(null)
   const [playing, setPlaying] = useState(false), [ready, setReady] = useState(false)
 
-  async function refresh() {
-    const latest = selectFeaturedReleases(await fetchLabelReleases(new AbortController().signal), 40)
-    const id = queue.current[index.current]?.id
-    queue.current = latest
-    index.current = Math.max(0, latest.findIndex(release => release.id === id))
+  // Fresh signed link for a track, fetched once and reused until it is close to expiring
+  const resolved = useRef(new Map<number, string>())
+  function link(track: Track, fresh = false): Promise<string | null> {
+    const known = resolved.current.get(track.deezerId)
+    if (!fresh && known && expiry(known) - Date.now() > 30_000) return Promise.resolve(known)
+    let pending = fresh ? undefined : links.current.get(track.deezerId)
+    if (!pending) {
+      pending = fetch(`/api/music/preview?id=${track.deezerId}`).then(response => response.ok ? response.json() : { url: null })
+        .then(({ url }: { url: string | null }) => { if (url) resolved.current.set(track.deezerId, url); return url })
+        .catch(() => null).finally(() => links.current.delete(track.deezerId))
+      links.current.set(track.deezerId, pending)
+    }
+    return pending
+  }
+  // While one track plays, the next one's link and first seconds of audio are fetched
+  function prepareNext() {
+    const upcoming = queue.current[(index.current + 1) % queue.current.length]
+    if (!upcoming) return
+    void link(upcoming).then(url => {
+      if (!url) return
+      warm.current ??= new Audio()
+      warm.current.preload = "auto"; warm.current.muted = true
+      if (warm.current.src !== url) warm.current.src = url
+    })
   }
 
   // A timer rather than animation frames, so the fade also finishes in a background tab
@@ -46,18 +69,17 @@ export default function SiteMusic() {
   }
 
   async function start(fresh = false) {
-    const audio = audioRef.current
-    if (!audio) return false
-    let release = queue.current[index.current]
-    if (!release?.previewUrl) return false
-    if (fresh || expiry(release.previewUrl) - Date.now() < 10_000) {
-      try { await refresh() } catch { return false }
-      release = queue.current[index.current]
-      if (!release?.previewUrl) return false
-    }
-    if (audio.src !== release.previewUrl) audio.src = release.previewUrl
-    setTrack(release)
-    try { await audio.play(); fadeIn(audio); return true } catch { return false }
+    const audio = audioRef.current, current = queue.current[index.current]
+    if (!audio || !current) return false
+    setTrack(current)
+    // A link already in hand plays without waiting, which keeps Safari's permission from the click
+    const known = resolved.current.get(current.deezerId)
+    const url = !fresh && known && expiry(known) - Date.now() > 10_000 ? known : await link(current, fresh)
+    // A track with no preview is skipped, but a list where nothing loads stops instead of spinning
+    if (!url) { if (++skips.current < queue.current.length) next(); return false }
+    if (current !== queue.current[index.current]) return false
+    if (audio.src !== url) audio.src = url
+    try { await audio.play(); skips.current = 0; fadeIn(audio); prepareNext(); return true } catch { return false }
   }
 
   function next() {
@@ -92,11 +114,14 @@ export default function SiteMusic() {
       if (wanted.current && !held.current) void start()
     }
     let attempts = 0, retry = 0
-    const load = () => sharedLabelReleases().then(async releases => {
+    const load = () => fetch("/api/music/queue", { signal: controller.signal }).then(async response => {
+      const { tracks } = await response.json() as { tracks: Track[] }
+      if (!response.ok || !Array.isArray(tracks)) throw new Error("Music unavailable")
       if (controller.signal.aborted) return
-      queue.current = selectFeaturedReleases(releases, 40)
+      queue.current = tracks
       if (!queue.current.length) return
       setTrack(queue.current[0]); setReady(true)
+      void link(queue.current[0])
       if (localStorage.getItem(PAUSED_KEY)) return
       wanted.current = true
       if (await start()) return
@@ -133,9 +158,9 @@ export default function SiteMusic() {
   return <>
     <audio ref={audioRef} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={next}
       onError={() => {
-        const release = queue.current[index.current]
+        const current = queue.current[index.current]
         // An expired link gets one fresh try; a track that still fails is skipped.
-        if (release && retried.current !== release.id) { retried.current = release.id; void start(true) } else next()
+        if (current && retried.current !== current.deezerId) { retried.current = current.deezerId; void start(true) } else next()
       }} />
     {ready && <button ref={buttonRef} type="button" className={styles.music} data-playing={playing} onClick={toggle}
       aria-label={playing ? `Pause music: ${label}` : `Play music: ${label}`} aria-pressed={playing}>
