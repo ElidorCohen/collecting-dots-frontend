@@ -19,8 +19,10 @@
 .screenShade { position: absolute; inset: 0; background: linear-gradient(0deg, #060b08b3, #060b0810 60%); }
 .play { display: flex; gap: 15px; align-items: center; position: absolute; left: 28px; bottom: 25px; font: 12px/1.3 var(--font-label), sans-serif; text-transform: uppercase; }
 .play > svg { box-sizing: content-box; padding: 18px; border: 1px solid #e9e5dc88; border-radius: 50%; background: #1319124d; transition: background .25s, border-color .25s; }
-.screen:hover .play > svg { background: var(--orange); border-color: var(--orange); }
-.screen:hover > img { transform: scale(1.025); }
+@media (hover: hover) and (pointer: fine) {
+.screen:hover .play > svg { background: var(--orange); border-color: var(--orange); } }
+@media (hover: hover) and (pointer: fine) {
+.screen:hover > img { transform: scale(1.025); } }
 .frameCorner { position: absolute; top: 16px; left: 16px; width: 20px; height: 20px; border-top: 1px solid #e9e5dc88; border-left: 1px solid #e9e5dc88; }
 .screenDuration { position: absolute; bottom: 27px; right: 24px; font: 12px/1.3 var(--font-label), sans-serif; }
 .screenCaption { display: flex; justify-content: space-between; align-items: start; gap: 20px; margin-top: 15px; }
@@ -33,7 +35,8 @@
 .recordings > button[aria-pressed="true"] { color: var(--paper); }
 .recordings > button[aria-pressed="true"] .recordNumber { color: var(--orange); }
 .recordings > button[aria-pressed="true"] .miniature { border-color: var(--orange); filter: none; }
-.recordings > button:hover { color: var(--paper); }
+@media (hover: hover) and (pointer: fine) {
+.recordings > button:hover { color: var(--paper); } }
 .recordNumber { font: 11px/1 var(--font-label), sans-serif; }
 .miniature { display: block; border: 1px solid #4e5947; aspect-ratio: 1/1; overflow: hidden; filter: grayscale(1); }
 .miniature img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -65,7 +68,8 @@
 .library > button { text-align: left; }
 .libraryImage { position: relative; display: block; aspect-ratio: 16/9; overflow: hidden; margin-bottom: 16px; background: #20271d; }
 .libraryImage > img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .35s; }
-.library button:hover img { transform: scale(1.025); }
+@media (hover: hover) and (pointer: fine) {
+.library button:hover img { transform: scale(1.025); } }
 .libraryImage > i { position: absolute; left: 18px; bottom: 18px; display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid #e9e5dc88; border-radius: 50%; background: #11151066; }
 .libraryImage > span { position: absolute; right: 18px; bottom: 18px; font: 12px/1.4 var(--font-label), sans-serif; background: #111510cc; padding: 5px 8px; }
 .library strong { display: block; font: 400 32px/1 var(--font-bn-bobbie-sans), sans-serif; margin-bottom: 7px; }
@@ -81,7 +85,8 @@
 .playerFallback > img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: .5; }
 .playerFallback > span { display: flex; align-items: center; gap: 14px; position: absolute; inset: 0; justify-content: center; padding: 25px; font: 12px/1.5 var(--font-label), sans-serif; text-transform: uppercase; }
 .playerFallback > span > svg { flex-shrink: 0; box-sizing: content-box; border: 1px solid #e9e5dc88; border-radius: 50%; padding: 15px; }
-.playerFallback:hover > span > svg { background: #fa553c; border-color: #fa553c; }
+@media (hover: hover) and (pointer: fine) {
+.playerFallback:hover > span > svg { background: #fa553c; border-color: #fa553c; } }
 .playerHost > iframe { width: 100%; height: 100%; border: none; display: block; }
 .playerMeta { display: flex; align-items: start; justify-content: space-between; gap: 25px; margin-top: 22px; }
 .playerMeta > p { margin: 0; font: 400 30px/1 var(--font-bn-bobbie-sans), sans-serif; }

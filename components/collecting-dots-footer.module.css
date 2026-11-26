@@ -13,22 +13,26 @@
 /* Capitals, like every other use of the display face */
 .contact > a { display: flex; align-items: center; gap: 20px; width: fit-content; max-width: 100%; min-height: 44px; font: 400 clamp(19px, 2.3vw, 37px)/1.2 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.015em; text-transform: uppercase; }
 .contact > a > svg { flex-shrink: 0; width: 20px; }
-.contact > a:hover { color: #ff806b; }
+@media (hover: hover) and (pointer: fine) {
+.contact > a:hover { color: #ff806b; } }
 .links { display: grid; }
 .links > a { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 42px; padding-block: 8px; border-bottom: 1px solid #e9e5dc2b; }
 .links > a:first-child { padding-top: 0; }
 .links > a > span { display: flex; align-items: baseline; gap: 22px; width: 100%; font: 12px/1.4 var(--font-label), sans-serif; text-transform: uppercase; }
 .links small { margin-left: auto; color: #9b9f8f; font-size: 7px; text-transform: none; }
 .links svg { flex-shrink: 0; width: 16px; }
-.links > a:hover { color: #ff806b; }
-.links > a:hover svg { transform: translate(2px, -2px); }
+@media (hover: hover) and (pointer: fine) {
+.links > a:hover { color: #ff806b; } }
+@media (hover: hover) and (pointer: fine) {
+.links > a:hover svg { transform: translate(2px, -2px); } }
 .links svg { transition: transform 160ms; }
 .colophon { position: absolute; left: var(--gutter); right: var(--gutter); bottom: 24px; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 18px; border-top: 1px solid #e9e5dc2b; color: #9b9f8f; font: 11px/1.6 var(--font-label), sans-serif; text-transform: uppercase; }
 .colophon > p { margin: 0; }
 .colophon > p > span { margin-left: 15px; }
 .signoff { color: #6d7566; }
 .colophon > a { display: flex; align-items: center; gap: 22px; min-height: 44px; color: var(--paper); }
-.colophon > a:hover { color: #ff806b; }
+@media (hover: hover) and (pointer: fine) {
+.colophon > a:hover { color: #ff806b; } }
 .connector { position: absolute; z-index: 10; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--orange); opacity: 0; }
 .stage [data-footer-reveal] { opacity: 0; visibility: hidden; }
 .stage[data-footer-ready="true"] a { pointer-events: auto; }

@@ -117,8 +117,11 @@
   border-radius: 4px;
 }
 
+@media (hover: hover) and (pointer: fine){
+
 ::-webkit-scrollbar-thumb:hover {
   background: #606060;
+}
 }
 
 /* Smooth scrolling */
@@ -167,8 +170,11 @@ html {
   animation: scroll-left-artists 25s linear infinite;
 }
 
+@media (hover: hover) and (pointer: fine){
+
 .animate-scroll-artists:hover {
   animation-play-state: paused;
+}
 }
 
 /* Legacy scroll animation */
@@ -185,8 +191,11 @@ html {
   animation: scroll-left 10s linear infinite;
 }
 
+@media (hover: hover) and (pointer: fine){
+
 .animate-scroll-left:hover {
   animation-play-state: paused;
+}
 }
 
 /* Events section invisible scrollbar */

@@ -1,6 +1,8 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+    // hover: classes apply only with a mouse; touch screens get no sticky hover states
+    future: { hoverOnlyWhenSupported: true },
     darkMode: ["class"],
     content: [
     "./pages/**/*.{js,ts,jsx,tsx,mdx}",

@@ -22,7 +22,8 @@
 .lightbox figcaption { padding-top: 12px; color: #77796e; }
 .filmCaption { position: absolute; left: 3.8%; top: calc(94% + 10px); margin: 0; color: #77796e; opacity: 0; visibility: hidden; }
 .next { position: absolute; left: 57%; bottom: 28px; display: flex; align-items: center; gap: 32px; min-height: 44px; border-bottom: 1px solid #20221d40; font: 12px/1.2 var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .02em; pointer-events: auto; opacity: 0; visibility: hidden; }
-.next:hover { color: #c54731; }
+@media (hover: hover) and (pointer: fine) {
+.next:hover { color: #c54731; } }
 .next:focus-visible { outline: 2px solid #c54731; outline-offset: 6px; }
 
 @media (max-width: 899px), (max-aspect-ratio: 6/5) {

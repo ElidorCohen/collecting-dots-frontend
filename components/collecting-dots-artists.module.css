@@ -29,7 +29,8 @@
 .focusRing { position: absolute; display: block; width: calc(var(--lens-radius) * 2px); aspect-ratio: 1; left: calc(var(--lens-x) * 1%); top: calc(var(--lens-y) * 1%); transform: translate(-50%, -50%); border: 1px solid rgb(250 85 60 / .5); border-radius: 50%; pointer-events: none; }
 .photoFrame { position: absolute; inset: 0; border: 1px solid rgb(32 34 29 / .12); pointer-events: none; }
 .sheen { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 20%, rgb(255 255 255 / .24) 44%, transparent 65%); opacity: 0; mix-blend-mode: soft-light; transform: translateX(calc((var(--lens-x) - 50) * .8%)); transition: opacity .3s; pointer-events: none; }
-.portrait:hover .sheen { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+.portrait:hover .sheen { opacity: 1; } }
 .portrait:focus-visible .colourLayer { clip-path: none; }
 .portrait:focus-visible .focusRing { display: none; }
 .foreground { position: absolute; inset: -12px; display: block; pointer-events: none; }
@@ -37,7 +38,9 @@
 .foreground i:nth-child(3n) { background: var(--paper); box-shadow: 0 0 0 1px #858a78; }
 .foreground i:nth-child(n+5) { display: none; }
 .portraitHint { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 10px; align-items: center; padding: 8px 10px; color: var(--paper); background: #20221d; font: 11px/1.2 var(--font-label), sans-serif; text-transform: uppercase; pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
-.portrait:hover .portraitHint, .portrait:focus-visible .portraitHint { opacity: 1; transform: none; }
+.portrait:focus-visible .portraitHint { opacity: 1; transform: none; }
+@media (hover: hover) and (pointer: fine) {
+.portrait:hover .portraitHint { opacity: 1; transform: none; } }
 .touchHint { display: none; }
 .cardCaption { display: flex; align-items: center; gap: 12px; margin-top: 17px; min-height: 26px; }
 .cardCaption h3 { margin: 0; flex: 1; min-width: 0; font: 400 clamp(16px, 1.65vw, 28px)/1 var(--font-bn-bobbie-sans), sans-serif; overflow-wrap: anywhere; letter-spacing: -.015em; }
@@ -52,7 +55,8 @@
 .pagination p { font: 12px/1.3 var(--font-label), sans-serif; margin: 0; }
 .pagination > div { display: flex; gap: 8px; }
 .pagination button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #a9ad9e; border-radius: 50%; transition: background .2s, color .2s; }
-.pagination button:not(:disabled):hover { color: var(--paper); background: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+.pagination button:not(:disabled):hover { color: var(--paper); background: var(--ink); } }
 .pagination button:disabled { opacity: .3; }
 .monogram { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font: 400 clamp(40px, 7vw, 110px)/1 var(--font-bn-bobbie-sans), sans-serif; }
 .monogram > span { color: var(--orange); }
@@ -91,7 +95,8 @@
 .detailLinks a:first-child { border-top: 1px solid #53604b; }
 .detailLinks a { display: flex; align-items: center; gap: 25px; border-bottom: 1px solid #53604b; min-height: clamp(52px, 7dvh, 68px); font-size: clamp(16px, 1.7vw, 23px); letter-spacing: -.025em; }
 .detailLinks a > svg { margin-left: auto; transition: transform .25s, color .25s; }
-.detailLinks a:hover > svg { transform: translate(3px, -3px); color: #fa553c; }
+@media (hover: hover) and (pointer: fine) {
+.detailLinks a:hover > svg { transform: translate(3px, -3px); color: #fa553c; } }
 .linkNumber { color: #8a9580; font: 11px/1 var(--font-label), sans-serif; }
 .detailFootnote { display: flex; gap: 5px; align-items: center; color: #a8b09e; text-transform: uppercase; font: 11px/1.4 var(--font-label), sans-serif; margin: 30px 0 0; }
 .detailFootnote > span { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #fa553c; color: transparent; }
