@@ -8,8 +8,8 @@ export async function GET() {
     const products = await new DropboxService().readMerchData();
     // Until the dashboard saves a list, the section keeps the products it shipped with
     return NextResponse.json({ success: true, data: products ?? BUNDLED_MERCH });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in get-merch-data GET:', error);
-    return NextResponse.json({ error: 'Failed to retrieve merch data', message: error?.message || String(error) }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to retrieve merch data' }, { status: 500 });
   }
 }

@@ -52,7 +52,7 @@ export async function uploadDemoBatch({ tracks, details, getToken, onProgress, r
       report("confirming", 1)
       const confirmation = await responseJson(await request("/api/confirm-demo-upload", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: link.session_id, file_path: link.file_path, content_hash: result.content_hash || null,
+        body: JSON.stringify({ upload_token: link.upload_token, content_hash: result.content_hash || null,
           suppress_email: index < tracks.length - 1, artist_name: details.artistName, track_title: trackTitle,
           email: details.email, full_name: details.fullName, instagram_username: details.instagram,
           beatport: details.beatport || undefined, facebook: details.facebook || undefined, x_twitter: details.x || undefined }),

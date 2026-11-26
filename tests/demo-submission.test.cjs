@@ -34,7 +34,7 @@ test("two-track upload keeps original API payloads, direct binary transfer, fres
     getToken: async index => { tokens.push(index); return `unique-token-${index}` },
     request: async (url, options) => {
       const body = JSON.parse(options.body); requests.push({ url, body })
-      return url.endsWith("get-upload-link") ? ok({ upload_url: `https://dropbox.example/${body.track_title}`, file_path: `/demos/submitted/${body.track_title}`, session_id: body.track_title }) : ok({ demo_id: body.track_title })
+      return url.endsWith("get-upload-link") ? ok({ upload_url: `https://dropbox.example/${body.track_title}`, file_path: `/demos/submitted/${body.track_title}`, upload_token: `token-${body.track_title}` }) : ok({ demo_id: body.track_title })
     },
     upload: async (url, binary, report) => { binaries.push({ url, binary }); report(.5); return { content_hash: "hash" } },
     onProgress: value => progress.push(value),
@@ -47,7 +47,7 @@ test("two-track upload keeps original API payloads, direct binary transfer, fres
   assert.deepEqual(links.map(entry => entry.body.cf_turnstile_response), ["unique-token-0", "unique-token-1"])
   assert.deepEqual(confirmations.map(entry => entry.body.suppress_email), [true, false])
   assert.equal(confirmations[0].body.email, details.email); assert.equal(confirmations[0].body.instagram_username, details.instagram)
-  for (const key of ["full_name", "beatport", "facebook", "x_twitter", "session_id", "file_path", "content_hash"]) assert.ok(confirmations[0].body[key])
+  for (const key of ["full_name", "beatport", "facebook", "x_twitter", "upload_token", "content_hash"]) assert.ok(confirmations[0].body[key])
   assert.ok(progress.some(entry => entry.percent === 25)); assert.ok(progress.some(entry => entry.percent === 75)); assert.equal(progress.at(-1).percent, 100)
 })
 test("closed-inbox response blocks binary upload and later batch files", async () => {

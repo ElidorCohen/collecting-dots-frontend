@@ -6,13 +6,21 @@ const commonStyles = `
   .highlight { background-color: #e8f5e8; padding: 15px; border-left: 4px solid #28a745; margin: 20px 0; }
 `;
 
+// Visitors type the artist name and track title, so they are shown as text, never as HTML.
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+
 export function getDemoSubmissionConfirmation(
   labelName: string,
-  artistName: string,
-  trackTitle: string,
+  rawArtistName: string,
+  rawTrackTitle: string,
   demoId: string
 ): { subject: string; htmlBody: string; textBody: string } {
-  const subject = `Demo Submission Confirmation - ${trackTitle}`;
+  const plainTitle = rawTrackTitle.replace(/[\u0000-\u001f\u007f]+/g, ' ');
+  const plainArtist = rawArtistName.replace(/[\u0000-\u001f\u007f]+/g, ' ');
+  const subject = `Demo Submission Confirmation - ${plainTitle}`;
+  const artistName = escapeHtml(plainArtist);
+  const trackTitle = escapeHtml(plainTitle);
 
   const htmlBody = `
     <html>
@@ -51,9 +59,9 @@ ${labelName}
 
 Thank you for your submission!
 
-Dear ${artistName},
+Dear ${plainArtist},
 
-Thank you for sharing your demo "${trackTitle}" with ${labelName}.
+Thank you for sharing your demo "${plainTitle}" with ${labelName}.
 We appreciate your interest and the time you took to submit your music.
 
 Our team carefully reviews all submissions.

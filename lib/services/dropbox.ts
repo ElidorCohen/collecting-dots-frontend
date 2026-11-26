@@ -1,4 +1,5 @@
 import { Dropbox } from 'dropbox';
+import { randomBytes } from 'crypto';
 
 // Type for demo metadata
 export interface DemoMetadata {
@@ -65,76 +66,6 @@ export class DropboxService {
       });
     } else {
       throw new Error('Dropbox credentials not configured');
-    }
-  }
-
-  async uploadDemo(
-    fileContent: Buffer,
-    artistName: string,
-    trackTitle: string,
-    email: string,
-    fullName: string,
-    instagramUsername: string,
-    beatport?: string,
-    facebook?: string,
-    xTwitter?: string,
-    fileExtension: '.mp3' | '.wav' = '.mp3'
-  ): Promise<string> {
-    try {
-      // Generate timestamp for metadata
-      const timestamp = new Date()
-        .toISOString()
-        .replace(/[-:]/g, '')
-        .replace(/\..+/, '')
-        .replace('T', '_')
-        .slice(0, 15);
-
-      // Generate demo_id and filename
-      const safeArtist = artistName.replace(/ /g, '_');
-      const safeTitle = trackTitle.replace(/ /g, '_');
-      const demo_id = `${safeArtist} - ${safeTitle}`;
-      const filename = `${demo_id}${fileExtension}`;
-
-      // Upload audio file to Dropbox
-      await this.dbx.filesUpload({
-        path: `/demos/submitted/${filename}`,
-        contents: fileContent,
-        mode: { '.tag': 'overwrite' },
-      });
-
-      // Create metadata object
-      const metadata = {
-        artist_name: artistName,
-        track_title: trackTitle,
-        email: email,
-        full_name: fullName,
-        instagram_username: instagramUsername,
-        beatport: beatport || null,
-        facebook: facebook || null,
-        x_twitter: xTwitter || null,
-        submitted_at: timestamp,
-        demo_id: demo_id,
-      };
-
-      // Upload metadata JSON to Dropbox
-      const metadataBuffer = Buffer.from(JSON.stringify(metadata, null, 2));
-      await this.dbx.filesUpload({
-        path: `/demos/submitted/${filename}.metadata.json`,
-        contents: metadataBuffer,
-        mode: { '.tag': 'overwrite' },
-      });
-
-      return demo_id;
-    } catch (error: any) {
-      // Handle Dropbox auth errors
-      if (error.status === 401) {
-        // The Dropbox SDK handles token refresh automatically if refresh token is provided
-        // If we get here, it means refresh failed
-        throw new Error('Dropbox authentication failed');
-      }
-
-      // Re-throw other errors
-      throw error;
     }
   }
 
@@ -385,16 +316,20 @@ export class DropboxService {
     fileExtension: '.mp3' | '.wav' = '.mp3'
   ): { filename: string; demoId: string } {
     // Remove or replace problematic characters for filenames
-    const sanitize = (str: string) =>
+    const sanitize = (str: string, fallback: string) =>
       str
-        .replace(/[<>:"/\\|?*]/g, '') // Remove invalid filename chars
-        .replace(/\.\./g, '') // Prevent path traversal
+        .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '') // Control and invalid filename chars
+        .replace(/\.{2,}/g, '.') // Prevent path traversal
         .replace(/\s+/g, '_') // Replace spaces with underscores
-        .trim();
+        .replace(/^[._]+|[._]+$/g, '')
+        .slice(0, 100) || fallback;
 
-    const safeArtist = sanitize(artistName);
-    const safeTitle = sanitize(trackTitle);
-    const demoId = `${safeArtist} - ${safeTitle}`;
+    const safeArtist = sanitize(artistName, 'Artist');
+    const safeTitle = sanitize(trackTitle, 'Track');
+    // A short random tag keeps every upload in its own file, so a demo never replaces another one.
+    // The dashboard finds a demo's file by this id, so it stays part of the file name.
+    const tag = randomBytes(3).toString('hex');
+    const demoId = `${safeArtist} - ${safeTitle} - ${tag}`;
     const filename = `${demoId}${fileExtension}`;
 
     return { filename, demoId };
@@ -418,10 +353,10 @@ export class DropboxService {
       const response = await this.dbx.filesGetTemporaryUploadLink({
         commit_info: {
           path: path,
-          mode: { '.tag': 'overwrite' },
+          mode: { '.tag': 'add' },
           autorename: false,
           mute: false,
-          strict_conflict: false,
+          strict_conflict: true,
         },
       });
 
@@ -447,6 +382,19 @@ export class DropboxService {
   }
 
   /**
+   * True when a file was uploaded at this path.
+   */
+  async fileExists(path: string): Promise<boolean> {
+    try {
+      const response = await this.dbx.filesGetMetadata({ path });
+      return response.result['.tag'] === 'file';
+    } catch (error: any) {
+      if (error?.status === 409) return false;
+      throw error;
+    }
+  }
+
+  /**
    * Saves metadata JSON to Dropbox (without the audio file)
    * Called after direct upload completes to store submission details
    */
@@ -463,7 +411,10 @@ export class DropboxService {
       await this.dbx.filesUpload({
         path: metadataPath,
         contents: metadataBuffer,
-        mode: { '.tag': 'overwrite' },
+        // Never replace a demo's details once they are saved
+        mode: { '.tag': 'add' },
+        autorename: false,
+        strict_conflict: true,
       });
 
       return metadata.demo_id;

@@ -75,13 +75,22 @@ export class EmailService {
       // Get valid access token
       let accessToken = await this.getAccessToken();
 
+      // Header values must stay on one line, or a visitor could add headers such as Bcc
+      const oneLine = (value: string) => value.replace(/[\r\n\u0000-\u001f\u007f]+/g, ' ').trim();
+      const recipient = oneLine(to);
+      if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(recipient)) {
+        throw new Error('Invalid recipient address');
+      }
+      // RFC 2047 encoding also keeps non-English titles readable
+      const encodedSubject = `=?UTF-8?B?${Buffer.from(oneLine(subject)).toString('base64')}?=`;
+
       // Build MIME message
       const message = [
         'Content-Type: multipart/alternative; boundary="boundary"',
         'MIME-Version: 1.0',
-        `To: ${to}`,
+        `To: ${recipient}`,
         `From: ${this.labelName} <${this.senderEmail}>`,
-        `Subject: ${subject}`,
+        `Subject: ${encodedSubject}`,
         '',
         '--boundary',
         'Content-Type: text/plain; charset="UTF-8"',

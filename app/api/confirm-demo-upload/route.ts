@@ -3,81 +3,53 @@ import { DropboxService, DemoMetadata } from '@/lib/services/dropbox';
 import { EmailService } from '@/lib/services/email';
 import { getDemoSubmissionEnabled } from '@/lib/redis';
 import { DEMO_UPLOAD_FAILED_MESSAGE, DEMOS_CLOSED_MESSAGE } from '@/lib/demo-submission';
+import { readUploadToken } from '@/lib/upload-token';
+import { withCors } from '@/lib/cors';
 
+const METHODS = 'POST, OPTIONS';
+const reply = (request: NextRequest, body: object, status: number) => withCors(NextResponse.json(body, { status }), request, METHODS);
 
-// Helper function to add CORS headers
-function addCorsHeaders(response: NextResponse, request: NextRequest): NextResponse {
-    const origin = request.headers.get('origin');
-    if (origin && (origin.includes('collectingdots.com') || origin.includes('localhost'))) {
-        response.headers.set('Access-Control-Allow-Origin', origin);
-        response.headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
-        response.headers.set('Access-Control-Allow-Headers', 'Content-Type');
-    }
-    return response;
+// One line of plain text: no control characters (so nothing can add mail headers), trimmed and capped.
+function field(value: unknown, max: number): string | null {
+    if (typeof value !== 'string') return null;
+    const text = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+    return text && text.length <= max ? text : null;
 }
 
 export async function POST(request: NextRequest) {
     try {
-        const isDemoSubmissionEnabled = await getDemoSubmissionEnabled();
-        if (!isDemoSubmissionEnabled) {
-            const response = NextResponse.json(
-                { error: DEMOS_CLOSED_MESSAGE },
-                { status: 503 }
-            );
-            return addCorsHeaders(response, request);
+        if (!(await getDemoSubmissionEnabled())) return reply(request, { error: DEMOS_CLOSED_MESSAGE }, 503);
+
+        const body = await request.json().catch(() => null);
+        if (!body || typeof body !== 'object') return reply(request, { error: 'Invalid request' }, 400);
+
+        // Step 1: The upload must come from get-upload-link, which checked the CAPTCHA
+        const claim = readUploadToken(body.upload_token);
+        if (!claim) return reply(request, { error: 'This upload has expired. Please send your demo again.' }, 403);
+
+        // Step 2: Validate fields
+        const artistName = field(body.artist_name, 100);
+        const trackTitle = field(body.track_title, 100);
+        const email = field(body.email, 254);
+        const fullName = field(body.full_name, 100);
+        const instagramUsername = field(body.instagram_username, 100);
+        const beatport = field(body.beatport, 300);
+        const facebook = field(body.facebook, 300);
+        const xTwitter = field(body.x_twitter, 300);
+        const contentHash = field(body.content_hash, 128);
+        const suppressEmail = body.suppress_email === true;
+
+        if (!artistName || !trackTitle || !email || !fullName || !instagramUsername) {
+            return reply(request, { error: 'Missing required fields: artist_name, track_title, email, full_name, instagram_username' }, 400);
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(request, { error: 'Invalid email address format' }, 400);
+
+        // Step 3: The audio must really be in Dropbox before anything is saved or mailed
+        const dropboxService = new DropboxService();
+        if (!(await dropboxService.fileExists(claim.path))) {
+            return reply(request, { error: 'We could not find your uploaded file. Please send your demo again.' }, 400);
         }
 
-        // Parse JSON body (small payload - only metadata, no file)
-        const body = await request.json();
-
-        // Step 1: Validate required fields
-        const sessionId = body.session_id as string | null;
-        const filePath = body.file_path as string | null;
-        const contentHash = body.content_hash as string | null;
-        const artistName = body.artist_name as string | null;
-        const trackTitle = body.track_title as string | null;
-        const email = body.email as string | null;
-        const fullName = body.full_name as string | null;
-        const instagramUsername = body.instagram_username as string | null;
-        const suppressEmail = Boolean(body.suppress_email);
-
-        // Optional fields
-        const beatport = (body.beatport as string | null) || null;
-        const facebook = (body.facebook as string | null) || null;
-        const xTwitter = (body.x_twitter as string | null) || null;
-
-        // Validate required fields
-        if (!sessionId || !filePath || !artistName || !trackTitle || !email || !fullName || !instagramUsername) {
-            const response = NextResponse.json(
-                {
-                    error: 'Missing required fields: session_id, file_path, artist_name, track_title, email, full_name, instagram_username'
-                },
-                { status: 400 }
-            );
-            return addCorsHeaders(response, request);
-        }
-
-        // Validate email format
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(email)) {
-            const response = NextResponse.json(
-                { error: 'Invalid email address format' },
-                { status: 400 }
-            );
-            return addCorsHeaders(response, request);
-        }
-
-        // Validate file path (security check - must be in expected directory)
-        const hasAllowedExtension = filePath.endsWith('.mp3') || filePath.endsWith('.wav');
-        if (!filePath.startsWith('/demos/submitted/') || !hasAllowedExtension) {
-            const response = NextResponse.json(
-                { error: 'Invalid file path' },
-                { status: 400 }
-            );
-            return addCorsHeaders(response, request);
-        }
-
-        // Step 2: Generate timestamp and demo_id for metadata
         const timestamp = new Date()
             .toISOString()
             .replace(/[-:]/g, '')
@@ -85,91 +57,49 @@ export async function POST(request: NextRequest) {
             .replace('T', '_')
             .slice(0, 15);
 
-        // Generate demo_id from artist name and track title
-        const safeArtist = artistName.replace(/\s+/g, '_').replace(/[<>:"/\\|?*]/g, '');
-        const safeTitle = trackTitle.replace(/\s+/g, '_').replace(/[<>:"/\\|?*]/g, '');
-        const demoId = `${safeArtist} - ${safeTitle}`;
-
-        // Step 3: Create metadata object
         const metadata: DemoMetadata = {
             artist_name: artistName,
             track_title: trackTitle,
-            email: email,
+            email,
             full_name: fullName,
             instagram_username: instagramUsername,
-            beatport: beatport,
-            facebook: facebook,
+            beatport,
+            facebook,
             x_twitter: xTwitter,
             submitted_at: timestamp,
-            demo_id: demoId,
+            demo_id: claim.demoId,
             content_hash: contentHash || undefined,
         };
 
-        // Step 4: Save metadata to Dropbox
-        const dropboxService = new DropboxService();
-        await dropboxService.saveMetadata(filePath, metadata);
+        // Step 4: Save metadata. This fails if the upload was already confirmed,
+        // so one upload can never be confirmed (or mailed about) twice.
+        await dropboxService.saveMetadata(claim.path, metadata);
 
         // Step 5: Send confirmation email (non-blocking)
         let emailSent = false;
-        let emailError: string | null = null;
-        let emailSkipped = false;
-
-        if (suppressEmail) {
-            emailSkipped = true;
-        } else {
-            const emailService = new EmailService();
+        if (!suppressEmail) {
             try {
-                emailSent = await emailService.sendDemoSubmissionConfirmation(
-                    email,
-                    artistName,
-                    trackTitle,
-                    demoId
-                );
-                if (!emailSent) {
-                    emailError = 'Failed to send confirmation email';
-                }
-            } catch (emailErr: any) {
+                emailSent = await new EmailService().sendDemoSubmissionConfirmation(email, artistName, trackTitle, claim.demoId);
+            } catch (emailErr) {
                 console.error('Email error:', emailErr);
-                emailError = emailErr.message || 'Failed to send confirmation email';
             }
         }
 
-        // Return success response
-        const response = NextResponse.json(
-            {
-                message: 'Demo submission confirmed successfully',
-                demo_id: demoId,
-                email_status: {
-                    confirmation_sent: emailSent,
-                    email_error: emailError,
-                    skipped: emailSkipped,
-                },
+        return reply(request, {
+            message: 'Demo submission confirmed successfully',
+            demo_id: claim.demoId,
+            email_status: {
+                confirmation_sent: emailSent,
+                email_error: suppressEmail || emailSent ? null : 'Failed to send confirmation email',
+                skipped: suppressEmail,
             },
-            { status: 201 }
-        );
-        return addCorsHeaders(response, request);
-
-    } catch (error: any) {
+        }, 201);
+    } catch (error) {
         console.error('Error confirming demo upload:', error);
-        const response = NextResponse.json(
-            { error: DEMO_UPLOAD_FAILED_MESSAGE },
-            { status: 500 }
-        );
-        return addCorsHeaders(response, request);
+        return reply(request, { error: DEMO_UPLOAD_FAILED_MESSAGE }, 500);
     }
 }
 
-// Handle OPTIONS requests for CORS preflight
 export async function OPTIONS(request: NextRequest) {
-    const origin = request.headers.get('origin');
-    const response = new NextResponse(null, { status: 200 });
-
-    if (origin && (origin.includes('collectingdots.com') || origin.includes('localhost'))) {
-        response.headers.set('Access-Control-Allow-Origin', origin);
-        response.headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
-        response.headers.set('Access-Control-Allow-Headers', 'Content-Type');
-    }
-
-    return response;
+    return withCors(new NextResponse(null, { status: 204 }), request, METHODS);
 }
-

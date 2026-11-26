@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
-    "@hookform/resolvers": "^3.9.1",
     "@radix-ui/react-accordion": "latest",
     "@radix-ui/react-alert-dialog": "latest",
     "@radix-ui/react-aspect-ratio": "latest",
@@ -50,19 +49,17 @@
     "gsap": "^3.15.0",
     "input-otp": "latest",
     "lucide-react": "^0.454.0",
-    "next": "^16.0.10",
+    "next": "^16.4.6",
     "next-themes": "latest",
     "react": "^19.2.3",
     "react-day-picker": "latest",
     "react-dom": "^19.2.3",
-    "react-hook-form": "latest",
     "react-resizable-panels": "latest",
     "recharts": "latest",
     "sonner": "latest",
     "tailwind-merge": "^2.5.5",
     "tailwindcss-animate": "^1.0.7",
-    "vaul": "latest",
-    "zod": "^3.24.1"
+    "vaul": "latest"
   },
   "devDependencies": {
     "@types/node": "^22",
