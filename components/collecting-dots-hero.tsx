@@ -19,13 +19,15 @@ const MOTION = "/media/hero/omri-gather-flick-v2-clean-scroll-r3.mp4"
 const MOTION_POSTER = "/media/hero/omri-motion-poster.webp"
 const FILM = "/media/hero/cd-hero-scroll-v3-1080.mp4"
 const PHONE_FILM = "/media/hero/cd-hero-scroll-v3-portrait.mp4"
-const SMOOTH_FILM = "/media/hero/cd-hero-smooth-first-1080.mp4"
+// The label opener: 6.5s, 96fps desktop / 48fps phone, no B-frames, keyframes every 6 / 4 frames.
+// The first shot (the Collecting St / Dots Ave signs) is pushed in natively at the full frame rate.
+const SMOOTH_FILM = "/media/hero/cd-hero-label-1080.mp4"
 // Phones get half the frames with a keyframe every fourth: each seek decodes at most four frames.
-const SMOOTH_PHONE_FILM = "/media/hero/cd-hero-smooth-first-portrait-48.mp4"
+const SMOOTH_PHONE_FILM = "/media/hero/cd-hero-label-portrait-48.mp4"
 // Touch devices hold both scrubbed videos in memory, so a fast flick never waits on a range request.
 const TOUCH = "(pointer: coarse)"
-// The first 180 of 824 encoded frames cover the 45 original source frames.
-const FIRST_SHOT_SHARE = 180 / 823
+// The sign photo fills the first 88 of 624 encoded frames.
+const FIRST_SHOT_SHARE = 88 / 623
 const sections = [
   ["Releases", "releases"], ["Artists", "artists"], ["Events", "events"],
   ["Media archive", "sets"], ["Merchandise", "merchandise"], ["Drop it like it’s dot", "demo-submission"],
@@ -75,11 +77,14 @@ const roundedWindow = (x: number, y: number, width: number, height: number, radi
   return `M${n(left + r)} ${n(top)}H${n(right - r)}Q${n(right)} ${n(top)} ${n(right)} ${n(top + r)}V${n(bottom - r)}Q${n(right)} ${n(bottom)} ${n(right - r)} ${n(bottom)}H${n(left + r)}Q${n(left)} ${n(bottom)} ${n(left)} ${n(bottom - r)}V${n(top + r)}Q${n(left)} ${n(top)} ${n(left + r)} ${n(top)}Z`
 }
 
-export default function CollectingDotsHero({ preview = false, continueStory = false, smoothFirstShot = false }: { preview?: boolean; continueStory?: boolean; smoothFirstShot?: boolean }) {
+// portraitIntro brings back OMRI's portrait and the gathering dots before the film. Off by default:
+// the opener starts on the film, and the portrait code and media stay in the project for later.
+export default function CollectingDotsHero({ preview = false, continueStory = false, smoothFirstShot = false, portraitIntro = false }: { preview?: boolean; continueStory?: boolean; smoothFirstShot?: boolean; portraitIntro?: boolean }) {
   const headerRef = useRef<HTMLElement>(null)
   const journeyLength = continueStory ? 1.52 : 1
-  const scrollLength = journeyLength + (smoothFirstShot ? 0.34 * FIRST_SHOT_SHARE : 0)
-  const reducedScrollLength = journeyLength + (smoothFirstShot ? 0.73 * FIRST_SHOT_SHARE : 0)
+  // Without the portrait the scroll starts where the film starts (journey 0.65, or 0.27 with reduced motion)
+  const scrollLength = journeyLength - (portraitIntro ? 0 : JOURNEY.film) + (smoothFirstShot ? 0.34 * FIRST_SHOT_SHARE : 0)
+  const reducedScrollLength = journeyLength - (portraitIntro ? 0 : 0.27) + (smoothFirstShot ? 0.73 * FIRST_SHOT_SHARE : 0)
   const sectionRef = useRef<HTMLElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const portraitFrameRef = useRef<HTMLDivElement>(null)
@@ -107,7 +112,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   const [filmError, setFilmError] = useState(false)
   const revealId = `cd-hand-reveal-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
   const knockoutId = `cd-knockout-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
-  const chapters = continueStory ? CHAPTERS : CHAPTERS.slice(0, 3)
+  const chapters = (continueStory ? CHAPTERS : CHAPTERS.slice(0, 3)).filter(chapter => portraitIntro || chapter.start >= JOURNEY.film)
 
   useGSAP(() => {
     const header = headerRef.current
@@ -162,7 +167,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     const preloadFilm = () => { window.clearTimeout(preloadTimer); if (!disposed) filmScrubber.preload() }
     const preloadMedia = () => {
       if (disposed) return
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { preloadFilm(); return }
+      if (!portraitIntro || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { preloadFilm(); return }
       portraitScrubber.preload()
       // The film follows once the portrait can play through, or after a short head start.
       portraitVideo.addEventListener("canplaythrough", preloadFilm, { once: true })
@@ -427,8 +432,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         stage.dataset.seedReady = String(!reduced)
         if (path !== lastPath) { revealRef.current?.setAttribute("d", path); lastPath = path }
         const onScreen = trigger ? window.scrollY < trigger.end + height : progress < 1
-        portraitScrubber.setProgress(motion, !reduced && progress > 0.012 && onScreen)
-        filmScrubber.setProgress(clock.film, progress > 0.2 && onScreen)
+        portraitScrubber.setProgress(motion, portraitIntro && !reduced && progress > 0.012 && onScreen)
+        filmScrubber.setProgress(clock.film, (!portraitIntro || progress > 0.2) && onScreen)
       }
       renderCurrent = render
       // A single direct-scrub owner. No play(), inertial catch-up, snapping, or second clock.
@@ -496,10 +501,13 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       let scrollTimeline = timeline
       const firstShotDuration = (reduced ? 0.73 : 0.34) * FIRST_SHOT_SHARE
       const firstShotEnd = filmStart + firstShotDuration
-      if (smoothFirstShot) {
+      // Without the portrait the scroll clock begins at the film; everything before it is skipped.
+      const lead = portraitIntro ? filmStart : 0, firstShotSpan = smoothFirstShot ? 2 : 1
+      if (smoothFirstShot || !portraitIntro) {
         scrollTimeline = gsap.timeline({ paused: true, defaults: { ease: "none" } })
-          .to(timeline, { time: filmStart, duration: filmStart }, 0)
-          .to(timeline, { time: firstShotEnd, duration: firstShotDuration * 2 })
+        if (portraitIntro) scrollTimeline.to(timeline, { time: filmStart, duration: filmStart }, 0)
+        scrollTimeline
+          .fromTo(timeline, { time: filmStart }, { time: firstShotEnd, duration: firstShotDuration * firstShotSpan }, lead)
           .to(timeline, { time: journeyLength, duration: journeyLength - firstShotEnd })
       }
       trigger = ScrollTrigger.create({
@@ -517,8 +525,10 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       // Skip and the chapter rail land on journey times, through the same scroll remapping.
       scrollForTimeRef.current = time => {
         if (!trigger) return null
-        const scrollTime = !smoothFirstShot || time <= filmStart ? time
-          : time <= firstShotEnd ? filmStart + (time - filmStart) * 2 : time + firstShotDuration
+        const scrollTime = scrollTimeline === timeline ? time
+          : time <= filmStart ? (portraitIntro ? time : 0)
+          : time <= firstShotEnd ? lead + (time - filmStart) * firstShotSpan
+          : lead + firstShotDuration * firstShotSpan + time - firstShotEnd
         return trigger.start + (trigger.end - trigger.start) * Math.min(1, scrollTime / scrollTimeline.duration())
       }
       scrollTimeline.progress(trigger.progress)
@@ -643,8 +653,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           <svg className={styles.maskDefinitions} aria-hidden="true" focusable="false"><defs><clipPath id={revealId} clipPathUnits="objectBoundingBox"><path ref={revealRef} d="M0 0Z" /></clipPath></defs></svg>
           <div className={styles.portraitScene}>
             <div className={styles.portraitFrame} ref={portraitFrameRef}>
-              <img className={styles.portrait} src={MOTION_POSTER} alt="OMRI, founder and curator of Collecting Dots" width="1248" height="1664" fetchPriority="high" />
-              <video className={styles.portraitMotion} ref={portraitVideoRef} data-visible={motionReady} src={MOTION} preload="none" muted playsInline disablePictureInPicture aria-hidden="true" tabIndex={-1} />
+              <img className={styles.portrait} src={portraitIntro ? MOTION_POSTER : undefined} alt={portraitIntro ? "OMRI, founder and curator of Collecting Dots" : ""} width="1248" height="1664" fetchPriority={portraitIntro ? "high" : "auto"} />
+              <video className={styles.portraitMotion} ref={portraitVideoRef} data-visible={motionReady} src={portraitIntro ? MOTION : undefined} preload="none" muted playsInline disablePictureInPicture aria-hidden="true" tabIndex={-1} />
             </div>
             <div className={styles.portraitShade} aria-hidden="true" />
           </div>
@@ -652,7 +662,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           <div className={styles.particles} ref={dotsRef} aria-hidden="true">{Array.from({ length: 11 }, (_, index) => <i key={index} />)}</div>
           <span className={styles.seed} ref={seedRef} aria-hidden="true" />
           <div className={styles.footage} style={{ "--reveal-mask": `url(#${revealId})` } as CSSProperties} data-hero-footage>
-            <picture className={styles.poster}><source media={PHONE_FRAMING} srcSet="/media/hero/cd-hero-poster-v3-portrait.webp" /><img src="/media/hero/cd-hero-poster-v3.webp" alt="OMRI at the decks with the real Collecting Dots crowd" width="1920" height="1080" /></picture>
+            <picture className={styles.poster}><source media={PHONE_FRAMING} srcSet={smoothFirstShot ? "/media/hero/cd-hero-label-portrait-48-poster.webp" : "/media/hero/cd-hero-poster-v3-portrait.webp"} /><img src={smoothFirstShot ? "/media/hero/cd-hero-label-1080-poster.webp" : "/media/hero/cd-hero-poster-v3.webp"} alt={smoothFirstShot ? "Collecting St and Dots Ave street signs beside a traffic light at a Collecting Dots night" : "OMRI at the decks with the real Collecting Dots crowd"} width="1920" height="1080" /></picture>
             <video className={styles.film} ref={filmRef} data-visible={filmReady} preload="none" muted playsInline disablePictureInPicture aria-hidden="true" tabIndex={-1}><source media={PHONE_FRAMING} src={smoothFirstShot ? SMOOTH_PHONE_FILM : PHONE_FILM} type="video/mp4" /><source src={smoothFirstShot ? SMOOTH_FILM : FILM} type="video/mp4" /></video>
           </div>
           <canvas className={styles.liquid} ref={liquidRef} aria-hidden="true" />

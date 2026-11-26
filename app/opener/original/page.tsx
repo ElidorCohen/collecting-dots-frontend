@@ -14,5 +14,5 @@ export const metadata: Metadata = {
 }
 
 export default function OriginalOpenerPreview() {
-  return <main><CollectingDotsHero preview continueStory /><CollectingDotsReleases preview /><CollectingDotsArtists /><CollectingDotsEvents mock /><CollectingDotsArchive /><CollectingDotsMerchandise /><CollectingDotsDemos /><CollectingDotsFooter /></main>
+  return <main><CollectingDotsHero preview continueStory portraitIntro /><CollectingDotsReleases preview /><CollectingDotsArtists /><CollectingDotsEvents mock /><CollectingDotsArchive /><CollectingDotsMerchandise /><CollectingDotsDemos /><CollectingDotsFooter /></main>
 }
