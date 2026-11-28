@@ -22,8 +22,11 @@ const PHONE_FILM = "/media/hero/cd-hero-scroll-v3-portrait.mp4"
 // The label opener: 6.5s, 96fps desktop / 48fps phone, no B-frames, keyframes every 6 / 4 frames.
 // The first shot (the Collecting St / Dots Ave signs) is pushed in natively at the full frame rate.
 const SMOOTH_FILM = "/media/hero/cd-hero-label-1080.mp4"
-// Phones get half the frames with a keyframe every fourth: each seek decodes at most four frames.
-const SMOOTH_PHONE_FILM = "/media/hero/cd-hero-label-portrait-48.mp4"
+// Phones get half the frames, every one a keyframe: each seek decodes a single picture, and the
+// file is still smaller than the old keyframe-every-fourth version (10.6MB vs 12MB).
+const SMOOTH_PHONE_FILM = "/media/hero/cd-hero-label-portrait-48i.mp4"
+// On touch screens the film eases toward the finger over ~90ms instead of jumping on each scroll step.
+const TOUCH_SMOOTHING = 0.09
 // Touch devices hold both scrubbed videos in memory, so a fast flick never waits on a range request.
 const TOUCH = "(pointer: coarse)"
 // The sign photo fills the first 88 of 624 encoded frames.
@@ -158,6 +161,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     const filmScrubber = createScrollVideo(film, {
       fps: () => !smoothFirstShot ? 24 : phoneFraming.matches ? 48 : 96,
       inMemory,
+      smoothing: () => inMemory() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? TOUCH_SMOOTHING : 0,
+      everyFrameKey: () => smoothFirstShot && phoneFraming.matches,
       onReady: ready => { setFilmReady(ready); if (ready) setFilmError(false) },
       onError: () => setFilmError(true),
     })

@@ -1,15 +1,25 @@
 /** A paused video whose only clock is its owner's scroll timeline. */
 export function createScrollVideo(
   video: HTMLVideoElement,
-  { onReady, onError, fps = 24, inMemory = () => false }: {
+  { onReady, onError, fps = 24, inMemory = () => false, smoothing = () => 0, everyFrameKey = () => false }: {
     onReady: (ready: boolean) => void; onError: () => void
     /** The encoded frame rate; a function when the chosen source can change. */
     fps?: number | (() => number)
     /** Download the whole file before scrubbing, so no seek waits on the network. */
     inMemory?: () => boolean
+    /**
+     * Seconds the picture takes to close most of the gap to the scroll position (0 = follow exactly).
+     * A short ease turns uneven touch scroll steps into steady motion, at the price of a slight lag.
+     */
+    smoothing?: () => number
+    /** Every frame of the chosen source is a keyframe, so fastSeek() lands on the exact frame. */
+    everyFrameKey?: () => boolean
   },
 ) {
   let fraction = 0
+  // What the picture shows: eases toward fraction instead of jumping there
+  let shown = 0
+  let lastTick = 0
   let frame = 0
   let loaded = false
   let disposed = false
@@ -21,17 +31,32 @@ export function createScrollVideo(
 
   const flush = (now: number) => {
     frame = 0
-    if (disposed || video.readyState < 2 || !Number.isFinite(video.duration) || video.seeking) return
+    if (disposed || video.readyState < 2 || !Number.isFinite(video.duration)) { lastTick = 0; return }
+    const lag = smoothing(), elapsed = lastTick ? Math.min(100, now - lastTick) : 16
+    lastTick = now
+    // Frame-rate independent ease: the same feel on 60Hz and 120Hz screens
+    shown = lag > 0 ? shown + (fraction - shown) * (1 - Math.exp(-elapsed / (lag * 1000))) : fraction
     const fps = rate(), step = 1 / fps
     const end = Math.max(0, video.duration - step)
-    const time = Math.min(end, Math.round(fraction * end / step) * step)
-    if (Math.abs(video.currentTime - time) < step * 0.45) return
+    // Still easing: keep ticking even while a seek is busy, so the ease never stalls
+    const settling = Math.abs(fraction - shown) * end > step * 0.25
+    if (!settling) shown = fraction
+    if (video.seeking) { if (settling) frame = window.requestAnimationFrame(flush); return }
+    const time = Math.min(end, Math.round(shown * end / step) * step)
+    if (Math.abs(video.currentTime - time) < step * 0.45) {
+      if (settling) frame = window.requestAnimationFrame(flush)
+      else lastTick = 0
+      return
+    }
     if (now - lastSeek < 1000 / fps) {
       frame = window.requestAnimationFrame(flush)
       return
     }
     lastSeek = now
-    video.currentTime = time
+    // With a keyframe on every frame the fast seek is exact and skips the decoder's slow path
+    if (everyFrameKey() && typeof video.fastSeek === "function") video.fastSeek(time)
+    else video.currentTime = time
+    if (settling) frame = window.requestAnimationFrame(flush)
   }
   const schedule = () => {
     if (!frame && !disposed) frame = window.requestAnimationFrame(flush)
@@ -70,7 +95,8 @@ export function createScrollVideo(
       // Streaming still works, only with network waits on unbuffered seeks.
       .catch(() => { if (!disposed && download === controller) { download = undefined; stream() } })
   }
-  const ready = () => { if (!disposed) { onReady(true); schedule() } }
+  // A fresh load starts at the scroll position rather than easing in from the first frame
+  const ready = () => { if (!disposed) { shown = fraction; onReady(true); schedule() } }
   const failed = () => { if (!disposed && video.error) { onReady(false); onError() } }
   const pause = () => video.pause()
   video.pause()
