@@ -6,6 +6,8 @@ export interface LabelArtist {
   editorial: boolean
   /** Spotify's 0–100 score, when Spotify sends one. */
   popularity: number | null
+  /** Tracks on the label playlist with this artist, when the server could count them. */
+  trackCount: number | null
   links: { label: string; url: string }[]
 }
 
@@ -17,6 +19,7 @@ interface ArtistRow {
   artist_beatport?: string
   image?: string
   popularity?: number | null
+  track_count?: number
 }
 
 const OMRI_ID = "36jn1T9teX1BHEJYcPoazX"
@@ -47,12 +50,16 @@ export function mapLabelArtists(rows: ArtistRow[]): LabelArtist[] {
     return [{
       id, name, editorial, links,
       popularity: typeof row.popularity === "number" ? row.popularity : null,
+      trackCount: typeof row.track_count === "number" ? row.track_count : null,
       image: editorial ? "/media/artists/omri-seated-1920.webp" : externalUrl(row.image),
       imageSet: editorial ? [640, 1280, 1920].map(width => `/media/artists/omri-seated-${width}.webp ${width}w`).join(", ") : undefined,
     }]
   })
-  // OMRI. leads; then the most popular, with unscored artists keeping the dashboard's order
-  return artists.sort((a, b) => Number(b.editorial) - Number(a.editorial) || (b.popularity ?? -1) - (a.popularity ?? -1))
+  // OMRI. leads; then whoever has the most tracks on the label playlist; equal counts go to the most
+  // popular on Spotify, and artists without either keep the dashboard's order
+  return artists.sort((a, b) => Number(b.editorial) - Number(a.editorial)
+    || (b.trackCount ?? -1) - (a.trackCount ?? -1)
+    || (b.popularity ?? -1) - (a.popularity ?? -1))
 }
 
 export async function fetchLabelArtists(signal: AbortSignal): Promise<LabelArtist[]> {
