@@ -1,7 +1,7 @@
 /** A paused video whose only clock is its owner's scroll timeline. */
 export function createScrollVideo(
   video: HTMLVideoElement,
-  { onReady, onError, fps = 24, inMemory = () => false, smoothing = () => 0, everyFrameKey = () => false }: {
+  { onReady, onError, fps = 24, inMemory = () => false, smoothing = () => 0 }: {
     onReady: (ready: boolean) => void; onError: () => void
     /** The encoded frame rate; a function when the chosen source can change. */
     fps?: number | (() => number)
@@ -12,8 +12,6 @@ export function createScrollVideo(
      * A short ease turns uneven touch scroll steps into steady motion, at the price of a slight lag.
      */
     smoothing?: () => number
-    /** Every frame of the chosen source is a keyframe, so fastSeek() lands on the exact frame. */
-    everyFrameKey?: () => boolean
   },
 ) {
   let fraction = 0
@@ -53,9 +51,7 @@ export function createScrollVideo(
       return
     }
     lastSeek = now
-    // With a keyframe on every frame the fast seek is exact and skips the decoder's slow path
-    if (everyFrameKey() && typeof video.fastSeek === "function") video.fastSeek(time)
-    else video.currentTime = time
+    video.currentTime = time
     if (settling) frame = window.requestAnimationFrame(flush)
   }
   const schedule = () => {

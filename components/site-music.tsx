@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import styles from "./site-music.module.css"
+import snapshot from "@/lib/data/music-queue-snapshot.json"
 
 // Deezer preview links are signed and expire about 15 minutes after the playlist is fetched.
 const expiry = (url: string) => {
@@ -29,6 +30,8 @@ export default function SiteMusic() {
   const wanted = useRef(false), held = useRef<HTMLMediaElement | null>(null), fade = useRef(0)
   const [track, setTrack] = useState<Track | null>(null)
   const [playing, setPlaying] = useState(false), [ready, setReady] = useState(false)
+  // Sound is waiting for the visitor's first tap (phones never allow it earlier; a scroll does not count)
+  const [waiting, setWaiting] = useState(false)
 
   // Fresh signed link for a track, fetched once and reused until it is close to expiring
   const resolved = useRef(new Map<number, string>())
@@ -79,7 +82,7 @@ export default function SiteMusic() {
     if (!url) { if (++skips.current < queue.current.length) next(); return false }
     if (current !== queue.current[index.current]) return false
     if (audio.src !== url) audio.src = url
-    try { await audio.play(); skips.current = 0; fadeIn(audio); prepareNext(); return true } catch { return false }
+    try { await audio.play(); skips.current = 0; setWaiting(false); fadeIn(audio); prepareNext(); return true } catch { return false }
   }
 
   function next() {
@@ -91,7 +94,7 @@ export default function SiteMusic() {
 
   function pause(byVisitor: boolean) {
     audioRef.current?.pause()
-    if (byVisitor) { wanted.current = false; held.current = null; localStorage.setItem(PAUSED_KEY, "1") }
+    if (byVisitor) { wanted.current = false; held.current = null; setWaiting(false); localStorage.setItem(PAUSED_KEY, "1") }
   }
 
   function toggle() {
@@ -113,22 +116,37 @@ export default function SiteMusic() {
       disarm()
       if (wanted.current && !held.current) void start()
     }
-    let attempts = 0, retry = 0
-    const load = () => fetch("/api/music/queue", { signal: controller.signal }).then(async response => {
-      const { tracks } = await response.json() as { tracks: Track[] }
-      if (!response.ok || !Array.isArray(tracks)) throw new Error("Music unavailable")
-      if (controller.signal.aborted) return
+    // Start from the list saved with the site, so the first track's link is asked for straight away;
+    // the current list (rebuilt hourly) replaces it in the background.
+    const begin = async (tracks: Track[]) => {
       queue.current = tracks
-      if (!queue.current.length) return
-      setTrack(queue.current[0]); setReady(true)
-      void link(queue.current[0])
+      if (!tracks.length || controller.signal.aborted) return
+      setTrack(tracks[0]); setReady(true)
+      // With the link in hand the audio can start buffering, so the first tap plays at once
+      void link(tracks[0]).then(url => {
+        const audio = audioRef.current
+        if (url && audio && !audio.src && queue.current[index.current] === tracks[0]) { audio.preload = "auto"; audio.src = url }
+      })
       if (localStorage.getItem(PAUSED_KEY)) return
       wanted.current = true
       if (await start()) return
+      if (controller.signal.aborted || !wanted.current) return
+      setWaiting(true)
       armed = true
       events.forEach(type => window.addEventListener(type, onFirstGesture, { capture: true, passive: true }))
-    }).catch(() => { if (!controller.signal.aborted && ++attempts < 4) retry = window.setTimeout(load, 4000 * attempts) })
-    void load()
+    }
+    void begin(snapshot as Track[])
+    let attempts = 0, retry = 0
+    const refresh = () => fetch("/api/music/queue", { signal: controller.signal }).then(async response => {
+      const { tracks } = await response.json() as { tracks: Track[] }
+      if (!response.ok || !Array.isArray(tracks)) throw new Error("Music unavailable")
+      if (controller.signal.aborted || !tracks.length) return
+      // Keep whatever is playing in place: the new list carries on from the same track
+      const current = queue.current[index.current], at = current ? tracks.findIndex(t => t.deezerId === current.deezerId) : -1
+      queue.current = at >= 0 ? tracks : current ? [current, ...tracks] : tracks
+      index.current = at >= 0 ? at : 0
+    }).catch(() => { if (!controller.signal.aborted && ++attempts < 3) retry = window.setTimeout(refresh, 4000 * attempts) })
+    void refresh()
     return () => { controller.abort(); window.clearTimeout(retry); disarm(); window.clearInterval(fade.current); audioRef.current?.pause() }
   }, [])
 
@@ -162,13 +180,13 @@ export default function SiteMusic() {
         // An expired link gets one fresh try; a track that still fails is skipped.
         if (current && retried.current !== current.deezerId) { retried.current = current.deezerId; void start(true) } else next()
       }} />
-    {ready && <button ref={buttonRef} type="button" className={styles.music} data-playing={playing} onClick={toggle}
+    {ready && <button ref={buttonRef} type="button" className={styles.music} data-playing={playing} data-waiting={waiting && !playing} onClick={toggle}
       aria-label={playing ? `Pause music: ${label}` : `Play music: ${label}`} aria-pressed={playing}>
       <span className={styles.icon} aria-hidden="true">
         {playing ? <span className={styles.bars}><i /><i /><i /><i /></span> : <svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></svg>}
       </span>
       <span className={styles.text} aria-hidden="true">
-        <span className={styles.state}>{playing ? "Now playing" : "Play music"}</span>
+        <span className={styles.state}>{playing ? "Now playing" : waiting ? (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches ? "Tap for sound" : "Click for sound") : "Play music"}</span>
         <span className={styles.title}>{label}</span>
       </span>
     </button>}

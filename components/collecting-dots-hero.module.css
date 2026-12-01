@@ -139,3 +139,6 @@
   .chapter i, .chapter span, .skip, .skip svg { transition: none; }
   .listen svg { transition: none; }
 }
+/* The phone film is drawn from still frames onto a canvas; elsewhere the video plays */
+.filmFrames { display: none; }
+@media (max-width: 899px), (max-aspect-ratio: 6/5) { .filmFrames { display: block; } }

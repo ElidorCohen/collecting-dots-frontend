@@ -18,6 +18,12 @@
   .music:hover { border-color: #fa553c99; background: #0b0c0bee; }
   .music:hover .text { max-width: 240px; opacity: 1; margin: 0 12px 0 10px; }
 }
+/* Sound is blocked until the first tap: the button opens out on its own so visitors know it is there */
+.music[data-waiting="true"] { border-color: #fa553c99; animation: invite .5s 1.2s ease-out both; }
+.music[data-waiting="true"] .text { max-width: 240px; opacity: 1; margin: 0 12px 0 10px; transition-delay: 1.2s; }
+.music[data-waiting="true"] .state { color: #fa553c; }
+@keyframes invite { from { transform: translateX(12px); opacity: .6; } to { transform: none; opacity: 1; } }
+@media (max-width: 899px) { .music[data-waiting="true"] .title { max-width: 150px; } }
 /* A visitor who has not heard anything yet gets a gentle hint that sound is available */
 .music[data-playing="false"] .icon { animation: pulse 2.4s ease-out infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 #fa553c80; } 70%, 100% { box-shadow: 0 0 0 10px #fa553c00; } }
@@ -25,4 +31,5 @@
 @media (prefers-reduced-motion: reduce) {
   .bars i { animation: none; transform: scaleY(.7); }
   .music[data-playing="false"] .icon { animation: none; }
+  .music[data-waiting="true"] { animation: none; }
 }

@@ -10,6 +10,8 @@ export type LiquidReveal = {
   /** drops: [x, y, radius] triples in CSS pixels from the top-left of the canvas. */
   render: (drops: Float32Array, time: number, source: TexImageSource & { width?: number }) => void
   clear: () => void
+  /** The GPU dropped the context (memory pressure): the caller falls back to the plain reveal. */
+  isLost: () => boolean
   resize: () => void
   dispose: () => void
 }
@@ -82,7 +84,8 @@ void main() {
 
 export function createLiquidReveal(canvas: HTMLCanvasElement): LiquidReveal | null {
   const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
-  if (!gl) return null
+  // A context lost earlier on this canvas would only ever show as a blank layer over the film
+  if (!gl || gl.isContextLost()) { canvas.style.visibility = "hidden"; return null }
   const compile = (type: number, source: string) => {
     const shader = gl.createShader(type)!
     gl.shaderSource(shader, source)
@@ -129,7 +132,8 @@ export function createLiquidReveal(canvas: HTMLCanvasElement): LiquidReveal | nu
     height = canvas.height = Math.round(cssHeight * ratio)
     empty = true
   }
-  const onLost = (event: Event) => { event.preventDefault(); lost = true }
+  // A lost canvas is hidden so it can never cover the film (phones drop contexts under memory pressure)
+  const onLost = (event: Event) => { event.preventDefault(); lost = true; canvas.style.visibility = "hidden" }
   canvas.addEventListener("webglcontextlost", onLost)
   resize()
 
@@ -139,13 +143,14 @@ export function createLiquidReveal(canvas: HTMLCanvasElement): LiquidReveal | nu
       // A paused video only needs a fresh upload once it shows a different frame;
       // mid-seek it keeps the last one rather than uploading a stale copy every scroll.
       const videoFrame = source instanceof HTMLVideoElement ? `${source.currentSrc}|${source.currentTime}|${source.videoWidth}` : ""
-      if (uploaded !== source || (videoFrame !== uploadedFrame && !(source as HTMLVideoElement).seeking)) {
+      if (uploaded !== source || source instanceof HTMLCanvasElement || (videoFrame !== uploadedFrame && !(source as HTMLVideoElement).seeking)) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
         // A first upload made mid-seek is retried once the seek lands.
         uploaded = source; uploadedFrame = (source as HTMLVideoElement).seeking ? "" : videoFrame
       }
-      const sourceWidth = source instanceof HTMLVideoElement ? source.videoWidth : (source as HTMLImageElement).naturalWidth
-      const sourceHeight = source instanceof HTMLVideoElement ? source.videoHeight : (source as HTMLImageElement).naturalHeight
+      // A canvas (the phone film's frames) has no natural size, only its backing store
+      const sourceWidth = source instanceof HTMLVideoElement ? source.videoWidth : source instanceof HTMLCanvasElement ? source.width : (source as HTMLImageElement).naturalWidth
+      const sourceHeight = source instanceof HTMLVideoElement ? source.videoHeight : source instanceof HTMLCanvasElement ? source.height : (source as HTMLImageElement).naturalHeight
       const aspect = cssWidth / cssHeight, imageAspect = sourceWidth / Math.max(1, sourceHeight)
       const sx = Math.min(1, aspect / imageAspect), sy = Math.min(1, imageAspect / aspect)
       for (let index = 0; index < MAX_DROPS; index++) {
@@ -168,9 +173,10 @@ export function createLiquidReveal(canvas: HTMLCanvasElement): LiquidReveal | nu
       empty = true
     },
     resize,
+    isLost: () => lost,
     dispose() {
       canvas.removeEventListener("webglcontextlost", onLost)
-      gl.getExtension("WEBGL_lose_context")?.loseContext()
+      // The context is left alive: React remounts reuse this canvas, and a lost context cannot come back
     },
   }
 }

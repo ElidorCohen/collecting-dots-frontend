@@ -6,6 +6,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { useGSAP } from "@gsap/react"
 import { ArrowDown, ArrowUpRight, RotateCcw } from "lucide-react"
 import { createLiquidReveal, MAX_DROPS } from "@/lib/liquid-reveal"
+import { createScrollFrames } from "@/lib/scroll-frames"
 import { createScrollVideo } from "@/lib/scroll-video"
 import CollectingDotsStory from "./collecting-dots-story"
 import dotTracks from "./omri-dot-tracks.json"
@@ -22,9 +23,10 @@ const PHONE_FILM = "/media/hero/cd-hero-scroll-v3-portrait.mp4"
 // The label opener: 6.5s, 96fps desktop / 48fps phone, no B-frames, keyframes every 6 / 4 frames.
 // The first shot (the Collecting St / Dots Ave signs) is pushed in natively at the full frame rate.
 const SMOOTH_FILM = "/media/hero/cd-hero-label-1080.mp4"
-// Phones get half the frames, every one a keyframe: each seek decodes a single picture, and the
-// file is still smaller than the old keyframe-every-fourth version (10.6MB vs 12MB).
-const SMOOTH_PHONE_FILM = "/media/hero/cd-hero-label-portrait-48i.mp4"
+// Phones draw the label film from 312 still frames (48 per second, 608x1080 WebP, 9.2MB in all)
+// onto a canvas instead of seeking a video, which phone decoders cannot do fast enough to look smooth.
+const PHONE_FRAMES = "/media/hero/label-phone-frames"
+const PHONE_FRAME_COUNT = 312
 // On touch screens the film eases toward the finger over ~90ms instead of jumping on each scroll step.
 const TOUCH_SMOOTHING = 0.09
 // Touch devices hold both scrubbed videos in memory, so a fast flick never waits on a range request.
@@ -93,6 +95,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   const portraitFrameRef = useRef<HTMLDivElement>(null)
   const portraitVideoRef = useRef<HTMLVideoElement>(null)
   const filmRef = useRef<HTMLVideoElement>(null)
+  const filmCanvasRef = useRef<HTMLCanvasElement>(null)
   const periodRef = useRef<HTMLSpanElement>(null)
   const seedRef = useRef<HTMLSpanElement>(null)
   const dotsRef = useRef<HTMLDivElement>(null)
@@ -111,6 +114,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   const retryRef = useRef<() => void>(() => undefined)
   const [motionReady, setMotionReady] = useState(false)
   const [filmReady, setFilmReady] = useState(false)
+  const [framesReady, setFramesReady] = useState(false)
   const [motionError, setMotionError] = useState(false)
   const [filmError, setFilmError] = useState(false)
   const revealId = `cd-hand-reveal-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
@@ -158,14 +162,34 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       onReady: ready => { setMotionReady(ready); if (ready) setMotionError(false) },
       onError: () => setMotionError(true),
     })
-    const filmScrubber = createScrollVideo(film, {
-      fps: () => !smoothFirstShot ? 24 : phoneFraming.matches ? 48 : 96,
+    const touchSmoothing = () => inMemory() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? TOUCH_SMOOTHING : 0
+    const videoScrubber = createScrollVideo(film, {
+      fps: smoothFirstShot ? 96 : 24,
       inMemory,
-      smoothing: () => inMemory() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? TOUCH_SMOOTHING : 0,
-      everyFrameKey: () => smoothFirstShot && phoneFraming.matches,
+      smoothing: touchSmoothing,
       onReady: ready => { setFilmReady(ready); if (ready) setFilmError(false) },
       onError: () => setFilmError(true),
     })
+    const filmCanvas = filmCanvasRef.current
+    const frameScrubber = smoothFirstShot && filmCanvas ? createScrollFrames(filmCanvas, {
+      count: PHONE_FRAME_COUNT,
+      url: index => `${PHONE_FRAMES}/f${String(index + 1).padStart(3, "0")}.webp`,
+      smoothing: touchSmoothing,
+      onReady: ready => { setFramesReady(ready); if (ready) setFilmError(false) },
+      onError: () => setFilmError(true),
+    }) : null
+    // Phone framing uses the frames, everything else the video; only the one in use loads
+    const usesFrames = () => !!frameScrubber && phoneFraming.matches
+    const filmScrubber = {
+      setProgress(value: number, shouldLoad: boolean) {
+        frameScrubber?.setProgress(value, shouldLoad && usesFrames())
+        videoScrubber.setProgress(value, shouldLoad && !usesFrames())
+      },
+      preload: () => usesFrames() ? frameScrubber!.preload() : videoScrubber.preload(),
+      reload: () => usesFrames() ? frameScrubber!.reload() : videoScrubber.reload(),
+      refreshSource: () => { videoScrubber.refreshSource(); frameScrubber?.refreshSource() },
+      dispose: () => { videoScrubber.dispose(); frameScrubber?.dispose() },
+    }
     // Buffer both videos once the page has loaded, unless the visitor asked to save data.
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
     let preloadTimer = 0, idleHandle = 0
@@ -312,7 +336,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       let dotsHidden = false
       const chapterFills = Array.from(chapterRail?.querySelectorAll<HTMLElement>("[data-chapter-fill]") ?? []).map(node => gsap.quickSetter(node, "scaleY"))
       // The film source for the droplets: the decoded frame when ready, else its poster.
-      const filmSource = () => film.dataset.visible === "true" && film.readyState >= 2 ? film
+      const filmSource = () => usesFrames() && filmCanvas?.dataset.visible === "true" ? filmCanvas
+        : film.dataset.visible === "true" && film.readyState >= 2 ? film
         : posterImage?.complete && posterImage.naturalWidth ? posterImage : null
       const render = () => {
         if (disposed) return
@@ -369,7 +394,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
 
         let path = progress >= JOURNEY.film ? "M0 0H1V1H0Z" : "M0 0Z"
         // Once the handoff is complete, neither dots nor the SVG need per-scroll work.
-        const source = liquid && revealing ? filmSource() : null
+        const source = liquid && !liquid.isLost() && revealing ? filmSource() : null
         if ((!reduced && progress < 0.58) || revealing) {
           dotsHidden = false
           const sample = clamp(motion * 9 / 5) * (dotTracks.frames.length - 1)
@@ -668,7 +693,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           <span className={styles.seed} ref={seedRef} aria-hidden="true" />
           <div className={styles.footage} style={{ "--reveal-mask": `url(#${revealId})` } as CSSProperties} data-hero-footage>
             <picture className={styles.poster}><source media={PHONE_FRAMING} srcSet={smoothFirstShot ? "/media/hero/cd-hero-label-portrait-48-poster.webp" : "/media/hero/cd-hero-poster-v3-portrait.webp"} /><img src={smoothFirstShot ? "/media/hero/cd-hero-label-1080-poster.webp" : "/media/hero/cd-hero-poster-v3.webp"} alt={smoothFirstShot ? "Collecting St and Dots Ave street signs beside a traffic light at a Collecting Dots night" : "OMRI at the decks with the real Collecting Dots crowd"} width="1920" height="1080" /></picture>
-            <video className={styles.film} ref={filmRef} data-visible={filmReady} preload="none" muted playsInline disablePictureInPicture aria-hidden="true" tabIndex={-1}><source media={PHONE_FRAMING} src={smoothFirstShot ? SMOOTH_PHONE_FILM : PHONE_FILM} type="video/mp4" /><source src={smoothFirstShot ? SMOOTH_FILM : FILM} type="video/mp4" /></video>
+            <video className={styles.film} ref={filmRef} data-visible={filmReady} preload="none" muted playsInline disablePictureInPicture aria-hidden="true" tabIndex={-1}>{!smoothFirstShot && <source media={PHONE_FRAMING} src={PHONE_FILM} type="video/mp4" />}<source src={smoothFirstShot ? SMOOTH_FILM : FILM} type="video/mp4" /></video>
+            {smoothFirstShot && <canvas className={`${styles.film} ${styles.filmFrames}`} ref={filmCanvasRef} data-visible={framesReady} aria-hidden="true" />}
           </div>
           <canvas className={styles.liquid} ref={liquidRef} aria-hidden="true" />
           <div className={styles.filmShade} aria-hidden="true" />

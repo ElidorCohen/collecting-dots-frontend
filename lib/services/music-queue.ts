@@ -38,10 +38,22 @@ export async function getMusicQueue(): Promise<MusicTrack[]> {
   return cached.tracks
 }
 
-/** A fresh, signed 30-second preview link for one track (they expire about 15 minutes after issue). */
+/**
+ * A fresh, signed 30-second preview link for one track (they expire about 15 minutes after issue).
+ * Deezer sometimes answers with a passing error (a quota hiccup), so a failure gets two quick retries
+ * before the track counts as having no preview.
+ */
 export async function getPreviewUrl(deezerId: number): Promise<string | null> {
-  const response = await fetch(`https://api.deezer.com/track/${deezerId}`, { headers: { Accept: "application/json" }, cache: "no-store" })
-  if (!response.ok) return null
-  const data = await response.json() as { preview?: string; error?: unknown }
-  return !data.error && data.preview ? data.preview : null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 250 * attempt))
+    try {
+      const response = await fetch(`https://api.deezer.com/track/${deezerId}`, { headers: { Accept: "application/json" }, cache: "no-store" })
+      if (!response.ok) continue
+      const data = await response.json() as { preview?: string; error?: { code?: number } }
+      if (data.preview && !data.error) return data.preview
+      // 800 means the track does not exist; anything else is worth another try
+      if (data.error?.code === 800 || (!data.error && !data.preview)) return null
+    } catch { /* network error: try again */ }
+  }
+  return null
 }
