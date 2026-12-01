@@ -12,7 +12,7 @@ import SiteMusic from "@/components/site-music"
 
 export default function Home() {
   return <div className="min-h-screen bg-black text-white">
-    <CollectingDotsHero continueStory smoothFirstShot />
+    <CollectingDotsHero continueStory portraitIntro smoothFirstShot />
     <CollectingDotsReleases />
     <CollectingDotsArtists />
     <CollectingDotsEvents />

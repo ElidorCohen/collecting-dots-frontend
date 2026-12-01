@@ -18,21 +18,24 @@ gsap.registerPlugin(ScrollTrigger, useGSAP)
 const PHONE_FRAMING = "(max-width: 899px), (max-aspect-ratio: 6/5)"
 const MOTION = "/media/hero/omri-gather-flick-v2-clean-scroll-r3.mp4"
 const MOTION_POSTER = "/media/hero/omri-motion-poster.webp"
+// Phones draw OMRI's gather-and-flick from 217 still frames (24 per second, 900x1200 WebP, 4.2MB)
+const PORTRAIT_FRAMES = "/media/hero/omri-portrait-phone-frames"
+const PORTRAIT_FRAME_COUNT = 217
 const FILM = "/media/hero/cd-hero-scroll-v3-1080.mp4"
 const PHONE_FILM = "/media/hero/cd-hero-scroll-v3-portrait.mp4"
-// The label opener: 6.5s, 96fps desktop / 48fps phone, no B-frames, keyframes every 6 / 4 frames.
+// The label opener: 5.6s (the tent crowd shot after the signs was cut), 96fps desktop, no B-frames, keyframe every 6 frames.
 // The first shot (the Collecting St / Dots Ave signs) is pushed in natively at the full frame rate.
 const SMOOTH_FILM = "/media/hero/cd-hero-label-1080.mp4"
-// Phones draw the label film from 312 still frames (48 per second, 608x1080 WebP, 9.2MB in all)
+// Phones draw the label film from 268 still frames (48 per second, 608x1080 WebP, about 8MB in all)
 // onto a canvas instead of seeking a video, which phone decoders cannot do fast enough to look smooth.
 const PHONE_FRAMES = "/media/hero/label-phone-frames"
-const PHONE_FRAME_COUNT = 312
+const PHONE_FRAME_COUNT = 268
 // On touch screens the film eases toward the finger over ~90ms instead of jumping on each scroll step.
 const TOUCH_SMOOTHING = 0.09
 // Touch devices hold both scrubbed videos in memory, so a fast flick never waits on a range request.
 const TOUCH = "(pointer: coarse)"
-// The sign photo fills the first 88 of 624 encoded frames.
-const FIRST_SHOT_SHARE = 88 / 623
+// The sign photo fills the first 88 of 536 encoded frames.
+const FIRST_SHOT_SHARE = 88 / 535
 const sections = [
   ["Releases", "releases"], ["Artists", "artists"], ["Events", "events"],
   ["Media archive", "sets"], ["Merchandise", "merchandise"], ["Drop it like it’s dot", "demo-submission"],
@@ -59,8 +62,10 @@ const CHAPTERS = [
   { label: "Story", start: 1, target: STORY_REST },
 ] as const
 // The middle caption is cut out of darkness so the crowd plays inside the letters.
-const KNOCKOUT_LINES = ["THE ", "PEOPLE."]
-const KNOCKOUT_ZOOM_LETTER = KNOCKOUT_LINES.join("").indexOf("L")
+const KNOCKOUT_LINES = ["ARE"]
+// The zoom dives into the upright stem of the E, whose middle sits 29% across the letter (measured in bnBobbieSans)
+const KNOCKOUT_ZOOM_LETTER = KNOCKOUT_LINES.join("").indexOf("E")
+const KNOCKOUT_STEM_CENTRE = .29
 const DOT_DIAMETER = 8
 const DOT_FORMATION = [[227, 645], [288, 612], [357, 638], [394, 699], [372, 766], [306, 797], [234, 766], [197, 705], [263, 697], [326, 654], [337, 748], [300, 706]]
 // White-dot origins and curve offsets: eight left, one above, one below,
@@ -96,6 +101,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   const portraitVideoRef = useRef<HTMLVideoElement>(null)
   const filmRef = useRef<HTMLVideoElement>(null)
   const filmCanvasRef = useRef<HTMLCanvasElement>(null)
+  const portraitCanvasRef = useRef<HTMLCanvasElement>(null)
   const periodRef = useRef<HTMLSpanElement>(null)
   const seedRef = useRef<HTMLSpanElement>(null)
   const dotsRef = useRef<HTMLDivElement>(null)
@@ -115,6 +121,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   const [motionReady, setMotionReady] = useState(false)
   const [filmReady, setFilmReady] = useState(false)
   const [framesReady, setFramesReady] = useState(false)
+  const [portraitFramesReady, setPortraitFramesReady] = useState(false)
   const [motionError, setMotionError] = useState(false)
   const [filmError, setFilmError] = useState(false)
   const revealId = `cd-hand-reveal-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
@@ -157,12 +164,36 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     let trigger: ScrollTrigger | undefined
     let renderCurrent: () => void = () => undefined
     const inMemory = () => window.matchMedia(TOUCH).matches
-    const portraitScrubber = createScrollVideo(portraitVideo, {
+    const touchSmoothing = () => inMemory() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? TOUCH_SMOOTHING : 0
+    const frameUrl = (folder: string) => (index: number) => `${folder}/f${String(index + 1).padStart(3, "0")}.webp`
+    type Scrubber = ReturnType<typeof createScrollVideo>
+    // Phone framing draws still frames on a canvas, everything else seeks the video; only the one in use loads
+    const pair = (video: Scrubber, frames: Scrubber | null) => {
+      const usesFrames = () => !!frames && phoneFraming.matches
+      return {
+        usesFrames,
+        setProgress(value: number, shouldLoad: boolean) {
+          frames?.setProgress(value, shouldLoad && usesFrames())
+          video.setProgress(value, shouldLoad && !usesFrames())
+        },
+        preload: () => usesFrames() ? frames!.preload() : video.preload(),
+        reload: () => usesFrames() ? frames!.reload() : video.reload(),
+        refreshSource: () => { video.refreshSource(); frames?.refreshSource() },
+        dispose: () => { video.dispose(); frames?.dispose() },
+      }
+    }
+    const portraitCanvas = portraitCanvasRef.current
+    const portraitScrubber = pair(createScrollVideo(portraitVideo, {
       inMemory,
       onReady: ready => { setMotionReady(ready); if (ready) setMotionError(false) },
       onError: () => setMotionError(true),
-    })
-    const touchSmoothing = () => inMemory() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? TOUCH_SMOOTHING : 0
+    }), portraitIntro && portraitCanvas ? createScrollFrames(portraitCanvas, {
+      count: PORTRAIT_FRAME_COUNT,
+      url: frameUrl(PORTRAIT_FRAMES),
+      smoothing: touchSmoothing,
+      onReady: ready => { setPortraitFramesReady(ready); if (ready) setMotionError(false) },
+      onError: () => setMotionError(true),
+    }) : null)
     const videoScrubber = createScrollVideo(film, {
       fps: smoothFirstShot ? 96 : 24,
       inMemory,
@@ -171,25 +202,14 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       onError: () => setFilmError(true),
     })
     const filmCanvas = filmCanvasRef.current
-    const frameScrubber = smoothFirstShot && filmCanvas ? createScrollFrames(filmCanvas, {
+    const filmScrubber = pair(videoScrubber, smoothFirstShot && filmCanvas ? createScrollFrames(filmCanvas, {
       count: PHONE_FRAME_COUNT,
-      url: index => `${PHONE_FRAMES}/f${String(index + 1).padStart(3, "0")}.webp`,
+      url: frameUrl(PHONE_FRAMES),
       smoothing: touchSmoothing,
       onReady: ready => { setFramesReady(ready); if (ready) setFilmError(false) },
       onError: () => setFilmError(true),
-    }) : null
-    // Phone framing uses the frames, everything else the video; only the one in use loads
-    const usesFrames = () => !!frameScrubber && phoneFraming.matches
-    const filmScrubber = {
-      setProgress(value: number, shouldLoad: boolean) {
-        frameScrubber?.setProgress(value, shouldLoad && usesFrames())
-        videoScrubber.setProgress(value, shouldLoad && !usesFrames())
-      },
-      preload: () => usesFrames() ? frameScrubber!.preload() : videoScrubber.preload(),
-      reload: () => usesFrames() ? frameScrubber!.reload() : videoScrubber.reload(),
-      refreshSource: () => { videoScrubber.refreshSource(); frameScrubber?.refreshSource() },
-      dispose: () => { videoScrubber.dispose(); frameScrubber?.dispose() },
-    }
+    }) : null)
+    const usesFrames = filmScrubber.usesFrames
     // Buffer both videos once the page has loaded, unless the visitor asked to save data.
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
     let preloadTimer = 0, idleHandle = 0
@@ -199,6 +219,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       if (!portraitIntro || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { preloadFilm(); return }
       portraitScrubber.preload()
       // The film follows once the portrait can play through, or after a short head start.
+      // (Phone frames load in passes, so the head start alone sets the film going there.)
       portraitVideo.addEventListener("canplaythrough", preloadFilm, { once: true })
       preloadTimer = window.setTimeout(preloadFilm, 2500)
     }
@@ -250,7 +271,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           })
         }
         const stem = knockoutProbe.getExtentOfChar(KNOCKOUT_ZOOM_LETTER)
-        knockoutZoom.x = stem.x + stem.width * .24; knockoutZoom.y = stem.y + stem.height * .62
+        knockoutZoom.x = stem.x + stem.width * KNOCKOUT_STEM_CENTRE; knockoutZoom.y = stem.y + stem.height * .62
         applyKnockoutZoom()
       } catch {
         // Keep the last good layout; the next layout change measures again.
@@ -535,9 +556,11 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       const lead = portraitIntro ? filmStart : 0, firstShotSpan = smoothFirstShot ? 2 : 1
       if (smoothFirstShot || !portraitIntro) {
         scrollTimeline = gsap.timeline({ paused: true, defaults: { ease: "none" } })
-        if (portraitIntro) scrollTimeline.to(timeline, { time: filmStart, duration: filmStart }, 0)
+        // Explicit start values, and no immediate render for the film segment: otherwise it would
+        // jump the scene to the film at setup, before the portrait segment records where it starts
+        if (portraitIntro) scrollTimeline.fromTo(timeline, { time: 0 }, { time: filmStart, duration: filmStart }, 0)
         scrollTimeline
-          .fromTo(timeline, { time: filmStart }, { time: firstShotEnd, duration: firstShotDuration * firstShotSpan }, lead)
+          .fromTo(timeline, { time: filmStart }, { time: firstShotEnd, duration: firstShotDuration * firstShotSpan, immediateRender: !portraitIntro }, lead)
           .to(timeline, { time: journeyLength, duration: journeyLength - firstShotEnd })
       }
       trigger = ScrollTrigger.create({
@@ -685,6 +708,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
             <div className={styles.portraitFrame} ref={portraitFrameRef}>
               <img className={styles.portrait} src={portraitIntro ? MOTION_POSTER : undefined} alt={portraitIntro ? "OMRI, founder and curator of Collecting Dots" : ""} width="1248" height="1664" fetchPriority={portraitIntro ? "high" : "auto"} />
               <video className={styles.portraitMotion} ref={portraitVideoRef} data-visible={motionReady} src={portraitIntro ? MOTION : undefined} preload="none" muted playsInline disablePictureInPicture aria-hidden="true" tabIndex={-1} />
+              {portraitIntro && <canvas className={`${styles.portraitMotion} ${styles.filmFrames}`} ref={portraitCanvasRef} data-visible={portraitFramesReady} aria-hidden="true" />}
             </div>
             <div className={styles.portraitShade} aria-hidden="true" />
           </div>
@@ -710,7 +734,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
               <text ref={knockoutProbeRef} visibility="hidden">{KNOCKOUT_LINES.map(line => <tspan key={line}>{line}</tspan>)}</text>
             </svg>
           </div>
-          <div className={styles.caption} aria-hidden="true">{["THE MUSIC.", "THE PEOPLE.", "THE MOMENTS."].map((text, index) => <p key={text} className={styles[`beat${index}`]}>{text}</p>)}</div>
+          <div className={styles.caption} aria-hidden="true">{["DOTS", "ARE", "EVERYWHERE."].map((text, index) => <p key={text} className={styles[`beat${index}`]}>{text}</p>)}</div>
           <div className={styles.controls}><button onClick={replay} aria-label="Replay opener"><RotateCcw size={15} aria-hidden="true" /><span>Replay</span></button></div>
           {continueStory && <button className={styles.skip} ref={skipRef} onClick={skipIntro}>Skip intro<ArrowDown size={14} aria-hidden="true" /></button>}
           {continueStory && <CollectingDotsStory preview={preview} />}
