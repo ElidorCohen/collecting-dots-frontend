@@ -8,6 +8,14 @@
 .header[data-event-bridge="true"] { color: #fff !important; --brand-invert: 0 !important; background: none; mix-blend-mode: difference; }
 .header[data-archive-tone="dark"] { color: #e9e5dc !important; --brand-invert: 0 !important; --header-wash: .38 !important; background: linear-gradient(rgb(11 12 11 / .38), transparent); mix-blend-mode: normal; }
 .header[data-merch-tone="light"] { color: #182219 !important; --brand-invert: 1 !important; --header-wash: 0 !important; background: none; mix-blend-mode: normal; }
+/* Phones: no blend-mode header while the sections hand over. Blending a fixed bar with content that is
+   moving under it made the releases-to-artists scroll stutter. Under the header those two handovers are
+   dark throughout; the others pass over light sections and keep the blend. */
+@media (hover: none), (pointer: coarse) {
+  .header[data-release-bridge="true"], .header[data-artist-bridge="true"] { mix-blend-mode: normal; }
+  /* Without the blend, the header turns dark itself once the light artists panel reaches it */
+  .header[data-artist-bridge="true"][data-artist-tone="light"] { color: #20221d !important; --brand-invert: 1 !important; }
+}
 .header[data-merch-bridge="true"] { color: #fff !important; --brand-invert: 0 !important; background: none; mix-blend-mode: difference; }
 .header[data-demo-tone="split"] { color: #eee8dd !important; --brand-invert: 1 !important; --header-wash: 0 !important; background: none; mix-blend-mode: normal; }
 .header[data-demo-bridge="true"] { color: #fff !important; --brand-invert: 0 !important; background: none; mix-blend-mode: difference; }

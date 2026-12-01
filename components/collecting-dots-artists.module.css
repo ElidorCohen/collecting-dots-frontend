@@ -161,7 +161,10 @@
 @media (hover: none), (pointer: coarse) {
   .hoverHint { display: none; }
   .touchHint { display: inline; }
-  .colourLayer { clip-path: none; }
+  /* Touch screens show the colour photo only: one plain image per card instead of a greyscale-filtered
+     copy hidden under a colour copy, which made 42 cards x 2 images heavy to move on phones */
+  .monochrome { filter: none; }
+  .colourLayer, .sheen { display: none; }
   .focusRing { display: none; }
 }
 @media (max-height: 760px) and (min-width: 700px) {
