@@ -36,6 +36,8 @@ const TOUCH_SMOOTHING = 0.09
 const TOUCH = "(pointer: coarse)"
 // The sign photo fills the first 88 of 536 encoded frames.
 const FIRST_SHOT_SHARE = 88 / 535
+// Scroll distance of the sign push-in relative to the rest of the film (it was 2; visitors found the signs slow)
+const FIRST_SHOT_SPAN = 0.5
 const sections = [
   ["Releases", "releases"], ["Artists", "artists"], ["Events", "events"],
   ["Media archive", "sets"], ["Merchandise", "merchandise"], ["Drop it like it’s dot", "demo-submission"],
@@ -93,8 +95,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   const headerRef = useRef<HTMLElement>(null)
   const journeyLength = continueStory ? 1.52 : 1
   // Without the portrait the scroll starts where the film starts (journey 0.65, or 0.27 with reduced motion)
-  const scrollLength = journeyLength - (portraitIntro ? 0 : JOURNEY.film) + (smoothFirstShot ? 0.34 * FIRST_SHOT_SHARE : 0)
-  const reducedScrollLength = journeyLength - (portraitIntro ? 0 : 0.27) + (smoothFirstShot ? 0.73 * FIRST_SHOT_SHARE : 0)
+  const scrollLength = journeyLength - (portraitIntro ? 0 : JOURNEY.film) + (smoothFirstShot ? (FIRST_SHOT_SPAN - 1) * 0.34 * FIRST_SHOT_SHARE : 0)
+  const reducedScrollLength = journeyLength - (portraitIntro ? 0 : 0.27) + (smoothFirstShot ? (FIRST_SHOT_SPAN - 1) * 0.73 * FIRST_SHOT_SHARE : 0)
   const sectionRef = useRef<HTMLElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const portraitFrameRef = useRef<HTMLDivElement>(null)
@@ -548,12 +550,12 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         timeline.fromTo(header, { color: "#f1eee7", "--brand-invert": 0, "--header-wash": 0.38 }, { color: "#20221d", "--brand-invert": 1, "--header-wash": 0, duration: 0.14 }, 1.08)
       }
       // The scene stays paused. One scroll-owned driver seeks its time directly;
-      // only the first real shot receives twice the scroll distance.
+      // the first real shot (the sign push-in) gets its own scroll distance, FIRST_SHOT_SPAN.
       let scrollTimeline = timeline
       const firstShotDuration = (reduced ? 0.73 : 0.34) * FIRST_SHOT_SHARE
       const firstShotEnd = filmStart + firstShotDuration
       // Without the portrait the scroll clock begins at the film; everything before it is skipped.
-      const lead = portraitIntro ? filmStart : 0, firstShotSpan = smoothFirstShot ? 2 : 1
+      const lead = portraitIntro ? filmStart : 0, firstShotSpan = smoothFirstShot ? FIRST_SHOT_SPAN : 1
       if (smoothFirstShot || !portraitIntro) {
         scrollTimeline = gsap.timeline({ paused: true, defaults: { ease: "none" } })
         // Explicit start values, and no immediate render for the film segment: otherwise it would
