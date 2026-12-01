@@ -121,17 +121,16 @@
   .intro h1 { font-size: clamp(42px, 13.2vw, 110px); line-height: .91; letter-spacing: -.045em; }
   .portraitFrame { height: min(90svh, 180vw); top: 17%; left: 55%; mask-image: linear-gradient(0deg, transparent 1%, black 30%, black 85%, transparent); }
   .portraitShade { background: linear-gradient(0deg, #0b0c0b 1%, transparent 37%), linear-gradient(180deg, #0b0c0b 21%, transparent 51%); }
-  /* Clear of the music button, which sits 84-130px from the bottom on phones */
-  .caption p { left: 24px; bottom: max(16%, 150px); font-size: clamp(37px, 10.3vw, 82px); }
-  .controls { right: 24px; bottom: max(20px, env(safe-area-inset-bottom)); }
-  .skip { left: 24px; bottom: max(20px, env(safe-area-inset-bottom)); font-size: 9px; }
+  .caption p { left: 24px; bottom: 16%; font-size: clamp(37px, 10.3vw, 82px); }
+  .controls { right: 24px; bottom: max(20px, env(safe-area-inset-bottom), calc(10px + var(--dock-space))); }
+  .skip { left: 24px; bottom: max(20px, env(safe-area-inset-bottom), calc(10px + var(--dock-space))); font-size: 9px; }
   .chapters { right: 8px; }
   /* The phone story column reaches the edge; the rail steps aside there. */
   .stage[data-tone="light"] .chapters { opacity: 0; visibility: hidden; transition: opacity .4s, visibility .4s; }
   .chapter span { display: none; }
   .chapterLine { height: 26px; }
   .controls button { font-size: 11px; }
-  .mediaNotice { right: 24px; left: 24px; bottom: 84px; max-width: none; }
+  .mediaNotice { right: 24px; left: 24px; bottom: calc(84px + var(--dock-space)); max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hero { height: calc(100svh + 320svh * var(--reduced-journey-length, var(--journey-length, 1))); }

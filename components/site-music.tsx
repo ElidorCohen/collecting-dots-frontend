@@ -24,7 +24,7 @@ type Track = { title: string; artist: string; deezerId: number }
  * release preview, holds it, and it carries on when that stops.
  */
 export default function SiteMusic() {
-  const audioRef = useRef<HTMLAudioElement>(null), buttonRef = useRef<HTMLButtonElement>(null)
+  const audioRef = useRef<HTMLAudioElement>(null), dockRef = useRef<HTMLDivElement>(null), progressRef = useRef<HTMLSpanElement>(null)
   const queue = useRef<Track[]>([]), index = useRef(0), retried = useRef<number | null>(null)
   const links = useRef(new Map<number, Promise<string | null>>()), warm = useRef<HTMLAudioElement | null>(null), skips = useRef(0)
   const wanted = useRef(false), held = useRef<HTMLMediaElement | null>(null), fade = useRef(0)
@@ -97,6 +97,13 @@ export default function SiteMusic() {
     if (byVisitor) { wanted.current = false; held.current = null; setWaiting(false); localStorage.setItem(PAUSED_KEY, "1") }
   }
 
+  // Skipping ahead always plays, even after a pause
+  function skip() {
+    wanted.current = true; held.current = null
+    localStorage.removeItem(PAUSED_KEY)
+    next()
+  }
+
   function toggle() {
     if (playing) { pause(true); return }
     wanted.current = true; held.current = null
@@ -111,8 +118,8 @@ export default function SiteMusic() {
     const events = ["pointerdown", "keydown", "touchend"] as const
     const disarm = () => { if (armed) events.forEach(type => window.removeEventListener(type, onFirstGesture, true)); armed = false }
     function onFirstGesture(event: Event) {
-      // The music button handles itself; pressing it first should not start and then stop the music.
-      if (buttonRef.current?.contains(event.target as Node)) { disarm(); return }
+      // The player handles its own buttons; pressing one first should not start and then stop the music.
+      if (dockRef.current?.contains(event.target as Node)) { disarm(); return }
       disarm()
       if (wanted.current && !held.current) void start()
     }
@@ -175,20 +182,33 @@ export default function SiteMusic() {
   const label = track ? `${track.title} — ${track.artist}` : "Collecting Dots"
   return <>
     <audio ref={audioRef} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={next}
+      // The 30-second preview's progress runs along the top edge of the player, written straight to the DOM
+      onTimeUpdate={event => {
+        const { currentTime, duration } = event.currentTarget
+        if (progressRef.current) progressRef.current.style.transform = `scaleX(${duration ? Math.min(1, currentTime / duration) : 0})`
+      }}
       onError={() => {
         const current = queue.current[index.current]
         // An expired link gets one fresh try; a track that still fails is skipped.
         if (current && retried.current !== current.deezerId) { retried.current = current.deezerId; void start(true) } else next()
       }} />
-    {ready && <button ref={buttonRef} type="button" className={styles.music} data-playing={playing} data-waiting={waiting && !playing} onClick={toggle}
-      aria-label={playing ? `Pause music: ${label}` : `Play music: ${label}`} aria-pressed={playing}>
-      <span className={styles.icon} aria-hidden="true">
-        {playing ? <span className={styles.bars}><i /><i /><i /><i /></span> : <svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" /></svg>}
-      </span>
-      <span className={styles.text} aria-hidden="true">
-        <span className={styles.state}>{playing ? "Now playing" : waiting ? (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches ? "Tap for sound" : "Click for sound") : "Play music"}</span>
+    {ready && <div ref={dockRef} className={styles.dock} data-playing={playing} data-waiting={waiting && !playing} role="region" aria-label="Site music">
+      <span className={styles.progress} aria-hidden="true"><span ref={progressRef} /></span>
+      <button type="button" className={styles.play} onClick={toggle} aria-pressed={playing}
+        aria-label={playing ? `Pause music: ${label}` : `Play music: ${label}`}>
+        {playing ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+          : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>}
+      </button>
+      <span className={styles.text} aria-live="polite">
+        <span className={styles.state}>
+          {playing && <span className={styles.bars} aria-hidden="true"><i /><i /><i /><i /></span>}
+          {playing ? "Now playing" : waiting ? (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches ? "Tap for sound" : "Click for sound") : "Paused"}
+        </span>
         <span className={styles.title}>{label}</span>
       </span>
-    </button>}
+      <button type="button" className={styles.next} onClick={skip} aria-label="Next track">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5v13l9-6.5zM16 5.5h2.5v13H16z" /></svg>
+      </button>
+    </div>}
   </>
 }

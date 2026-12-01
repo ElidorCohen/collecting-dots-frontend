@@ -112,7 +112,7 @@
   .heading h2 { font-size: clamp(35px, 10.2vw, 64px); line-height: .95; }
   .kicker { font-size: 11px; margin-bottom: 10px; }
   .introduction { display: none; }
-  .content { top: 24%; bottom: 90px; display: flex; flex-direction: column; gap: 15px; }
+  .content { top: 24%; bottom: calc(90px + var(--dock-space)); display: flex; flex-direction: column; gap: 15px; }
   .screenColumn, .index { width: 100%; }
   .screenChrome { margin-bottom: 7px; font-size: 9px; gap: 12px; }
   .screenChrome i { width: 5px; height: 5px; }
@@ -131,7 +131,7 @@
   .recordTitle > span { font-size: 11px; margin-top: 4px; }
   .recordTitle small { display: none; }
   .recordNumber { font-size: 10px; }
-  .footer { bottom: 16px; padding-top: 10px; gap: 15px; }
+  .footer { bottom: calc(16px + var(--dock-space)); padding-top: 10px; gap: 15px; }
   .footer > p { font-size: 10px; }
   .footer > button { font-size: 10px; gap: 8px; min-height: 36px; }
   .feedStatus { display: none; }
@@ -154,13 +154,13 @@
 @media (max-width: 699px) and (max-height: 740px) {
   .heading { top: 77px; }
   .heading h2 { font-size: 9.7vw; }
-  .content { top: 24%; gap: 12px; bottom: 70px; }
+  .content { top: 24%; gap: 12px; bottom: calc(70px + var(--dock-space)); }
   .screenCaption p { font-size: 19px; }
   .screenCaption p > span { font-size: 10px; }
   .recordings > button { min-height: 43px; padding-block: 6px; }
   .recordTitle { font-size: 14px; }
   .recordTitle > span { font-size: 10px; }
-  .footer { bottom: 12px; padding-top: 7px; }
+  .footer { bottom: calc(12px + var(--dock-space)); padding-top: 7px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .section { margin-top: 0; scroll-margin-top: 0; background: #111310; }

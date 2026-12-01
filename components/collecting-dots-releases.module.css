@@ -67,7 +67,7 @@
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media (max-width: 899px) {
   .section { --gutter: 24px; }
-  .panel { padding-top: 96px; padding-bottom: 24px; gap: 24px; }
+  .panel { padding-top: 96px; padding-bottom: calc(24px + var(--dock-space)); gap: 24px; }
   .masthead h2 { font-size: 15vw; }
   .spotify { font-size: 11px; }
   .record { width: min(72vw, 40svh, calc(100cqh - 132px)); }

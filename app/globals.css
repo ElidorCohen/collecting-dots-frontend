@@ -233,3 +233,8 @@ html {
   bottom: 0;
   background: linear-gradient(to top, rgba(0, 0, 0, 0.8), transparent);
 }
+
+/* Room for the docked music player. On phones it spans the bottom edge, so the sections' bottom rows
+   sit above it; on wider screens it only covers the middle of those rows and needs no room. */
+:root { --dock-space: 0px; }
+@media (max-width: 699px) { :root { --dock-space: calc(52px + env(safe-area-inset-bottom)); } }

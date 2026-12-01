@@ -105,7 +105,7 @@
   .city > p { font-size: 10px; margin: 0 0 8px 2px; }
   .city > span { font-size: clamp(34px, 11vw, 62px); line-height: .9; white-space: nowrap; letter-spacing: -.035em; }
   .city[data-long="true"] > span { font-size: clamp(28px, 9.3vw, 54px); }
-  .ticketStack { top: 37%; bottom: 110px; right: 24px; width: min(77vw, 300px); }
+  .ticketStack { top: 37%; bottom: calc(110px + var(--dock-space)); right: 24px; width: min(77vw, 300px); }
   .ticketTop { padding: 14px 20px 0; font-size: 10px; }
   .ticketDate { padding: 8px 20px 12px; gap: 12px; }
   .ticketDate strong { font-size: 68px; }
@@ -120,7 +120,7 @@
   .detailsButton { width: calc(100% - 40px); margin-inline: 20px; font-size: 11px; }
   .ticketStub { font-size: 9px; padding: 10px 20px; }
   .ticketStub > i { height: 13px; }
-  .footer { bottom: 18px; padding-top: 12px; gap: 12px; flex-wrap: wrap; }
+  .footer { bottom: calc(18px + var(--dock-space)); padding-top: 12px; gap: 12px; flex-wrap: wrap; }
   .footer > p { font-size: 10px; }
   .selectors { margin-left: auto; gap: 5px; }
   .selectors button { width: 38px; min-height: 36px; gap: 6px; font-size: 11px; }
@@ -170,7 +170,7 @@
   .lineup li { font-size: 9px; }
   .ticketStub { display: none; }
   .detailsButton { width: calc(100% - 32px); margin-inline: 16px; min-height: 38px; }
-  .footer { bottom: 12px; padding-top: 8px; gap: 6px 12px; }
+  .footer { bottom: calc(12px + var(--dock-space)); padding-top: 8px; gap: 6px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .section { margin-top: 0; scroll-margin-top: 0; background: var(--ink); }
