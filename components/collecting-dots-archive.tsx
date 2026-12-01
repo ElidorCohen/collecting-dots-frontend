@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
+import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowLeft, ArrowUpRight, Play, Search, X } from "lucide-react"
 import { ARCHIVE_CHANNEL, SAVED_RECORDINGS, featureRecordings, mapArchiveVideos, type ArchiveVideo } from "@/lib/archive"
 import { buildApiUrl } from "@/lib/api"
@@ -125,7 +126,7 @@ export default function CollectingDotsArchive() {
           stage.dataset.archiveProgress = String(clock.progress)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, ease: "none", paused: true, onUpdate: render })
-        const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: true, onRefreshInit: measure, onRefresh: render, onToggle: render })
+        const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render })
         enterArchive.current = () => window.scrollTo({ top: geometry.top + geometry.intro, behavior: "instant" })
         const focus = (event: FocusEvent) => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) enterArchive.current() }
         stage.addEventListener("focusin", focus)

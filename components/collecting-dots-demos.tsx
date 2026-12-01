@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
+import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowUpRight } from "lucide-react"
 import DemoSubmissionForm from "./demo-submission-form"
 import { DEMO_ACCEPT } from "@/lib/demo-submission"
@@ -95,7 +96,7 @@ export default function CollectingDotsDemos() {
           if (header) header.dataset.demoBridge = String(intro > 0 && intro < .65)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
-        const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: true, onRefreshInit: measure, onRefresh: render, onToggle: render })
+        const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render })
         enter.current = () => window.scrollTo({ top: geometry.top + geometry.intro, behavior: "instant" })
         focus = event => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) enter.current() }
         stage.addEventListener("focusin", focus); animation.progress(trigger.progress); render()

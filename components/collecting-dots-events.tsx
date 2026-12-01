@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
+import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowLeft, ArrowUpRight, X } from "lucide-react"
 import { buildApiUrl } from "@/lib/api"
 import { EVENT_BACKDROPS, MOCK_EVENTS, featuredEvents, mapLabelEvents, partitionEvents, type LabelEvent } from "@/lib/events"
@@ -167,7 +168,7 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
         if (header) header.dataset.eventBridge = String(intro > 0 && intro < 1)
       }
       const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
-      const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: true,
+      const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(),
         onRefreshInit: measure, onRefresh: render, onToggle: render,
       })
       ScrollTrigger.create({ trigger: section, start: () => geometry.top + geometry.intro * .9, end: () => `bottom top+=${geometry.headerHeight / 2}`,

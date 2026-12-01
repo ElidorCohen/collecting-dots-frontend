@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
+import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowLeft, ArrowRight, ArrowUpRight, Search, X } from "lucide-react"
 import { fetchLabelArtists, type LabelArtist } from "@/lib/artists"
 import styles from "./collecting-dots-artists.module.css"
@@ -391,7 +392,7 @@ export default function CollectingDotsArtists() {
       }
       renderCurrent = render
       const animation = gsap.to(clock, { progress: 1, duration: 1, ease: "none", paused: true, onUpdate: render })
-      const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, scrub: true, animation,
+      const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, scrub: sectionScrub(), animation,
         onRefreshInit: measure, onRefresh: render, onToggle: render,
       })
       ScrollTrigger.create({ trigger: section,

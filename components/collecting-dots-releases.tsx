@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
+import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Pause, Play, Search, Share2, X } from "lucide-react"
 import { fetchLabelReleases, sharedLabelReleases, selectFeaturedReleases, LABEL_PLAYLIST, type LabelRelease } from "@/lib/releases"
 import styles from "./collecting-dots-releases.module.css"
@@ -118,6 +119,10 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
     const geometry = { startX: 0, startY: 0, startSize: 7, targetX: 0, targetY: 0, targetSize: 10, width: 1, height: 1, travel: 0, intro: 1, distance: 1, top: 0, offsets: [] as number[], cardWidth: 1, gutter: 24 }
     let trigger: ScrollTrigger | undefined
     let frame = 0, disposed = false, reduced = false, lastActive = -1
+    // The progress ruler is set directly: a custom property on the stage restyled every card each frame
+    const ruler = panel.querySelector<HTMLElement>("[data-release-ruler] > span")
+    const setRuler = ruler ? gsap.quickSetter(ruler, "scaleX") : () => undefined
+    let lastBridging = "", lastBridge = "", lastClip = ""
     const measure = () => {
       geometry.width = stage.clientWidth
       geometry.height = stage.clientHeight
@@ -163,7 +168,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
         const update = () => {
           const progress = geometry.travel ? viewport.scrollLeft / geometry.travel : 0
           updateActive(progress)
-          stage.style.setProperty("--catalogue-progress", String(progress))
+          setRuler(progress)
         }
         viewport.addEventListener("scroll", update, { passive: true })
         return () => viewport.removeEventListener("scroll", update)
@@ -181,6 +186,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       const dotScaleY = connector ? gsap.quickSetter(connector, "scaleY") : () => undefined
       const dotOpacity = connector ? gsap.quickSetter(connector, "opacity") : () => undefined
       gsap.set(panel, { clipPath: "inset(0% 0% 0% 100%)" })
+      lastClip = ""; lastBridging = ""; lastBridge = ""
       gsap.set(track, { x: 0 })
       if (heading) gsap.set(heading, { x: 0, opacity: 0 })
       const setClip = gsap.quickSetter(panel, "clipPath")
@@ -191,7 +197,9 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
         const distance = clock.progress * geometry.distance
         const intro = clamp(distance / geometry.intro)
         const travel = clamp((distance - geometry.intro) / (geometry.travel * 0.95 || 1))
-        setClip(`inset(0% 0% 0% ${100 * (1 - intro)}%)`)
+        // The clip only changes during the wipe in; once the panel is open it is left alone
+        const clip = `inset(0% 0% 0% ${100 * (1 - intro)}%)`
+        if (clip !== lastClip) { setClip(clip); lastClip = clip }
         setTrackX(intro < 1 ? geometry.width * 0.18 * (1 - intro) : -geometry.travel * travel)
         const headingProgress = clamp(intro / 0.8)
         setHeadingX(geometry.width * 0.09 * (1 - headingProgress))
@@ -207,16 +215,17 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
           periodOpacity(intro >= 1 ? 1 : 0)
         }
         updateActive(travel)
-        stage.style.setProperty("--catalogue-progress", String(travel))
-        stage.dataset.releaseProgress = String(clock.progress)
-        panel.dataset.bridging = String(intro > 0 && intro < 1)
-        if (header) header.dataset.releaseBridge = String(Boolean(trigger?.isActive))
+        setRuler(travel)
+        // Attributes are only written when they change
+        const bridging = String(intro > 0 && intro < 1), bridge = String(Boolean(trigger?.isActive))
+        if (bridging !== lastBridging) panel.dataset.bridging = lastBridging = bridging
+        if (header && bridge !== lastBridge) header.dataset.releaseBridge = lastBridge = bridge
       }
       // A normalized clock keeps resize geometry independent of animation duration.
       const timeline = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
       trigger = ScrollTrigger.create({
         trigger: section, animation: timeline, start: "top top", end: () => `+=${geometry.distance}`,
-        scrub: true, invalidateOnRefresh: true, onRefreshInit: measure, onRefresh: render,
+        scrub: sectionScrub(), invalidateOnRefresh: true, onRefreshInit: measure, onRefresh: render,
         onToggle: render,
       })
       // Only keyboard focus scrolls; a mouse press must not move the button out from under the cursor.

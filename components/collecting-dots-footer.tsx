@@ -4,6 +4,7 @@ import { useEffect, useRef, type MouseEvent } from "react"
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
+import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowUp, ArrowUpRight } from "lucide-react"
 import styles from "./collecting-dots-footer.module.css"
 import LogoWordmarkLine from "./logo-wordmark-line"
@@ -88,7 +89,7 @@ export default function CollectingDotsFooter() {
           if (header) header.dataset.footerBridge = String(intro > 0 && intro < .63)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
-        const trigger = ScrollTrigger.create({ trigger: footer, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: true, onRefreshInit: measure, onRefresh: render, onToggle: render })
+        const trigger = ScrollTrigger.create({ trigger: footer, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render })
         enter.current = () => window.scrollTo({ top: geometry.top + geometry.intro, behavior: "instant" })
         focus = event => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) enter.current() }
         stage.addEventListener("focusin", focus); animation.progress(trigger.progress); render()
