@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
-import { ArrowUpRight, ArrowDown } from "lucide-react"
+import { ArrowUpRight } from "lucide-react"
 import DemoSubmissionForm from "./demo-submission-form"
 import { DEMO_ACCEPT } from "@/lib/demo-submission"
 import { SLEEVE_DOT } from "@/lib/demo-sleeve"
@@ -162,10 +162,10 @@ export default function CollectingDotsDemos() {
     <section id="demo-submission" className={styles.section} ref={sectionRef} aria-labelledby="cd-demo-title">
       <div className={styles.stage} ref={stageRef} data-demo-stage onClick={stageClick} {...dragHandlers}>
         <div className={styles.matte} ref={matteRef} aria-hidden="true" /><div className={styles.room} ref={roomRef} aria-hidden="true"><span>Every record<br />starts somewhere.</span></div>
-        <div className={styles.heading}><p className={styles.micro} data-demo-line>The next dot could be yours / Demos</p><h2 id="cd-demo-title"><span data-demo-line>DROP IT</span><span data-demo-line>LIKE IT’S</span><span data-demo-line>DOT<span className={styles.titlePeriod}>.</span></span></h2><p className={styles.introduction} data-demo-line>A new sound. A different perspective.<br /> Send us something only you could make.</p></div>
+        <div className={styles.heading}><p className={styles.micro} data-demo-line>The next dot could be yours / Demos</p><h2 id="cd-demo-title"><span data-demo-line>DROP IT</span><span data-demo-line>LIKE IT’S</span><span data-demo-line>DOT</span></h2><p className={styles.introduction} data-demo-line>A new sound. A different perspective.<br /> Send us something only you could make.</p></div>
         <div className={styles.sleeve} ref={sleeveRef} data-demo-sleeve data-dragging={dragging}>
           <button className={styles.sleeveButton} aria-label={enabled ? "Choose your demo tracks" : "Demo submissions are closed — find out more"} onClick={chooseTracks}>
-            <span className={styles.cover} ref={coverRef}><span className={styles.coverShadow} aria-hidden="true"><i /></span><span className={styles.coverFace}><span className={styles.sleeveLabel}><span>Collecting Dots Records</span><span>Original music / New discoveries</span></span><span className={styles.sleeveBottom}><span>Your sound<br />belongs here.</span><ArrowDown size={24} /><span className={styles.barcode} aria-hidden="true" /></span></span><span className={styles.recordHole} ref={holeRef} data-demo-handoff-dot aria-hidden="true" /></span>
+            <span className={styles.cover} ref={coverRef}><span className={styles.coverShadow} aria-hidden="true"><i /></span><span className={styles.coverFace} /><span className={styles.recordHole} ref={holeRef} data-demo-handoff-dot aria-hidden="true" /></span>
             <span className={styles.sleeveCaption} data-demo-line><span>{loading ? "Opening the inbox…" : enabled ? <><span className={styles.fineOnly}>Click anywhere or drop your tracks</span><span className={styles.touchOnly}>Choose your tracks</span></> : "Submissions are closed"}<small>{enabled || loading ? "MP3 / WAV · Up to 10 tracks · 150 MB each" : "Back for more soon"}</small></span><ArrowUpRight size={23} /></span>
           </button>
         </div>
