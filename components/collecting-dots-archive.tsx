@@ -112,7 +112,8 @@ export default function CollectingDotsArchive() {
           const intro = clamp(clock.progress * geometry.range / geometry.intro), collapse = smooth(intro / .82)
           stage.style.setProperty("--archive-entry", String(clamp(intro / .32)))
           bridgeClip(`inset(${geometry.frameTop * collapse}px ${geometry.right * collapse}px ${geometry.bottom * collapse}px ${geometry.left * collapse}px)`)
-          bridgeOpacity(intro > 0 ? 1 - clamp((intro - .62) / .3) : 0)
+          // The opening image fades in over the last event (it used to switch on in one frame), then out into the archive
+          bridgeOpacity(smooth(clamp(intro / .22)) * (1 - clamp((intro - .62) / .3)))
           const text = clamp((intro - .28) / .42)
           headingOpacity(text); headingY(22 * (1 - text))
           contentOpacity(clamp((intro - .52) / .4)); footerOpacity(clamp((intro - .72) / .28))
