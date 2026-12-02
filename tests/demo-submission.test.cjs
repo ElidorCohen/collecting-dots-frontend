@@ -46,6 +46,8 @@ test("two-track upload keeps original API payloads, direct binary transfer, fres
   assert.deepEqual(links.map(entry => entry.body.file_extension), [".wav", ".mp3"])
   assert.deepEqual(links.map(entry => entry.body.cf_turnstile_response), ["unique-token-0", "unique-token-1"])
   assert.deepEqual(confirmations.map(entry => entry.body.suppress_email), [true, false])
+  assert.equal(confirmations[0].body.earlier_tracks, undefined)
+  assert.deepEqual(confirmations[1].body.earlier_tracks, [{ upload_token: "token-First", track_title: "First" }])
   assert.equal(confirmations[0].body.email, details.email); assert.equal(confirmations[0].body.instagram_username, details.instagram)
   for (const key of ["full_name", "beatport", "facebook", "x_twitter", "upload_token", "content_hash"]) assert.ok(confirmations[0].body[key])
   assert.ok(progress.some(entry => entry.percent === 25)); assert.ok(progress.some(entry => entry.percent === 75)); assert.equal(progress.at(-1).percent, 100)
@@ -77,4 +79,21 @@ test("binary transfer sends raw audio, reports progress, parses the Dropbox hash
     const expired = uploadDemoBinary("https://dropbox.example/expired", audio, () => {})
     xhr.status = 410; xhr.events.load(); await assert.rejects(expired, /expired/)
   } finally { global.XMLHttpRequest = previous }
+})
+test("team email names the artist, links every track and profile, and keeps visitor text inert", () => {
+  const { getDemoForTeam } = load("lib/services/email-templates.ts")
+  const demo = { artist_name: "DJ <b>Bold</b>", full_name: "Dana Levi", email: "dana@example.com", instagram_username: "@dana.levi",
+    beatport: "beatport.com/artist/dana", facebook: "javascript:alert(1)", x_twitter: null,
+    tracks: [{ title: "First", link: "https://www.dropbox.com/s/abc/first.wav?dl=0", dropbox_path: "/demos/submitted/a.wav" },
+      { title: "Second", link: null, dropbox_path: "/demos/submitted/b.wav" }] }
+  const { subject, htmlBody, textBody } = getDemoForTeam(demo)
+  assert.equal(subject, "Demo: DJ <b>Bold</b> – 2 tracks")
+  assert.equal(getDemoForTeam({ ...demo, tracks: demo.tracks.slice(0, 1) }).subject, "Demo: DJ <b>Bold</b> – First")
+  assert.ok(htmlBody.includes("DJ &lt;b&gt;Bold&lt;/b&gt;")); assert.ok(!htmlBody.includes("<b>Bold"))
+  assert.ok(htmlBody.includes('href="https://www.dropbox.com/s/abc/first.wav?dl=0"'))
+  assert.ok(htmlBody.includes("in Dropbox at /demos/submitted/b.wav"))
+  assert.ok(htmlBody.includes('href="https://instagram.com/dana.levi"'))
+  assert.ok(htmlBody.includes('href="https://beatport.com/artist/dana"'))
+  assert.ok(!htmlBody.includes('href="javascript')); assert.ok(textBody.includes("Facebook: javascript:alert(1)"))
+  assert.ok(textBody.includes("Reply to this email to answer Dana Levi directly."))
 })

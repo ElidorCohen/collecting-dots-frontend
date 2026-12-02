@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { DropboxService, DemoMetadata } from '@/lib/services/dropbox';
 import { EmailService } from '@/lib/services/email';
 import { getDemoSubmissionEnabled } from '@/lib/redis';
-import { DEMO_UPLOAD_FAILED_MESSAGE, DEMOS_CLOSED_MESSAGE } from '@/lib/demo-submission';
+import { DEMO_UPLOAD_FAILED_MESSAGE, DEMOS_CLOSED_MESSAGE, MAX_DEMO_FILES } from '@/lib/demo-submission';
 import { readUploadToken } from '@/lib/upload-token';
 import { withCors } from '@/lib/cors';
 
@@ -14,6 +14,22 @@ function field(value: unknown, max: number): string | null {
     if (typeof value !== 'string') return null;
     const text = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
     return text && text.length <= max ? text : null;
+}
+
+// The earlier tracks of the same submission, each proven by the token it was uploaded with
+async function earlierTracks(value: unknown, currentPath: string, dropbox: DropboxService) {
+    if (!Array.isArray(value)) return [];
+    const seen = new Set([currentPath]);
+    const tracks: Array<{ title: string; path: string }> = [];
+    for (const entry of value.slice(0, MAX_DEMO_FILES - 1)) {
+        const claim = readUploadToken(entry?.upload_token);
+        const title = field(entry?.track_title, 100);
+        if (!claim || !title || seen.has(claim.path) || !claim.path.startsWith('/demos/submitted/')) continue;
+        seen.add(claim.path);
+        tracks.push({ title, path: claim.path });
+    }
+    const present = await Promise.all(tracks.map(track => dropbox.fileExists(track.path).catch(() => false)));
+    return tracks.filter((_, index) => present[index]);
 }
 
 export async function POST(request: NextRequest) {
@@ -75,11 +91,20 @@ export async function POST(request: NextRequest) {
         // so one upload can never be confirmed (or mailed about) twice.
         await dropboxService.saveMetadata(claim.path, metadata);
 
-        // Step 5: Send confirmation email (non-blocking)
+        // Step 5: Once the whole submission is in, mail it to the team (Reply answers the artist)
+        // and send the artist their confirmation. Neither failure undoes the upload.
         let emailSent = false;
         if (!suppressEmail) {
             try {
-                emailSent = await new EmailService().sendDemoSubmissionConfirmation(email, artistName, trackTitle, claim.demoId);
+                const emailService = new EmailService();
+                const tracks = [...(await earlierTracks(body.earlier_tracks, claim.path, dropboxService)), { title: trackTitle, path: claim.path }];
+                const links = await Promise.all(tracks.map(track => dropboxService.getSharedLink(track.path)));
+                const delivered = await emailService.sendDemoToTeam({
+                    ...metadata,
+                    tracks: tracks.map((track, index) => ({ title: track.title, link: links[index], dropbox_path: track.path })),
+                });
+                if (!delivered) console.error(`Demo ${claim.demoId} was saved to Dropbox but did not reach the team's inbox`);
+                emailSent = await emailService.sendDemoSubmissionConfirmation(email, artistName, trackTitle, claim.demoId);
             } catch (emailErr) {
                 console.error('Email error:', emailErr);
             }

@@ -35,6 +35,8 @@ export function uploadDemoBinary(url: string, file: File, progress: (fraction: n
 
 export async function uploadDemoBatch({ tracks, details, getToken, onProgress, request = fetch, upload = uploadDemoBinary }: UploadOptions) {
   let demoId: string | undefined
+  // The last confirmation carries the earlier tracks, so the team gets one email per submission
+  const earlierTracks: Array<{ upload_token: string; track_title: string }> = []
   for (let index = 0; index < tracks.length; index++) {
     const { file, trackTitle } = tracks[index]
     const percent = (fraction = 0) => Math.round(((index + fraction) / tracks.length) * 100)
@@ -55,8 +57,10 @@ export async function uploadDemoBatch({ tracks, details, getToken, onProgress, r
         body: JSON.stringify({ upload_token: link.upload_token, content_hash: result.content_hash || null,
           suppress_email: index < tracks.length - 1, artist_name: details.artistName, track_title: trackTitle,
           email: details.email, full_name: details.fullName, instagram_username: details.instagram,
-          beatport: details.beatport || undefined, facebook: details.facebook || undefined, x_twitter: details.x || undefined }),
+          beatport: details.beatport || undefined, facebook: details.facebook || undefined, x_twitter: details.x || undefined,
+          ...(index === tracks.length - 1 && earlierTracks.length ? { earlier_tracks: earlierTracks } : {}) }),
       }))
+      earlierTracks.push({ upload_token: link.upload_token, track_title: trackTitle })
       demoId = confirmation.demo_id
     } catch (error) { throw new Error(`Failed on "${file.name}": ${error instanceof Error ? error.message : "Please try again."}`) }
   }

@@ -395,6 +395,28 @@ export class DropboxService {
   }
 
   /**
+   * A lasting link to the file's Dropbox page, where it plays in the browser and can be downloaded.
+   * Reuses the file's existing link. Returns null if Dropbox will not give one.
+   */
+  async getSharedLink(path: string): Promise<string | null> {
+    try {
+      const existing = await this.dbx.sharingListSharedLinks({ path, direct_only: true });
+      if (existing.result.links[0]?.url) return existing.result.links[0].url;
+      const created = await this.dbx.sharingCreateSharedLinkWithSettings({
+        path,
+        settings: { requested_visibility: { '.tag': 'public' } },
+      });
+      return created.result.url;
+    } catch (error: any) {
+      // Two requests can race to create the link; Dropbox then returns the one that won
+      const raced = error?.error?.error?.shared_link_already_exists?.metadata?.url;
+      if (raced) return raced;
+      console.error(`Could not create a shared link for ${path}:`, error?.error || error);
+      return null;
+    }
+  }
+
+  /**
    * Saves metadata JSON to Dropbox (without the audio file)
    * Called after direct upload completes to store submission details
    */
