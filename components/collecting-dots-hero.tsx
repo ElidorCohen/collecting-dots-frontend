@@ -63,11 +63,15 @@ const CHAPTERS = [
   { label: "Film", start: JOURNEY.film, target: JOURNEY.film + 0.01 },
   { label: "Story", start: 1, target: STORY_REST },
 ] as const
-// The middle caption is cut out of darkness so the crowd plays inside the letters.
-const KNOCKOUT_LINES = ["ARE"]
-// The zoom dives into the upright stem of the E, whose middle sits 29% across the letter (measured in bnBobbieSans)
-const KNOCKOUT_ZOOM_LETTER = KNOCKOUT_LINES.join("").indexOf("E")
-const KNOCKOUT_STEM_CENTRE = .29
+// Every caption is cut out of darkness so the crowd plays inside the letters.
+// ARE dives into the upright stem of its E, whose middle sits 29% across the letter (measured in bnBobbieSans);
+// EVERYWHERE. dives into its full stop, so the opener ends inside a dot.
+type KnockoutZoom = { letter: string; stem?: number }
+const KNOCKOUTS: { lines: string[]; zoom?: KnockoutZoom }[] = [
+  { lines: ["DOTS"] },
+  { lines: ["ARE"], zoom: { letter: "E", stem: .29 } },
+  { lines: ["EVERY", "WHERE."], zoom: { letter: "." } },
+]
 const DOT_DIAMETER = 8
 const DOT_FORMATION = [[227, 645], [288, 612], [357, 638], [394, 699], [372, 766], [306, 797], [234, 766], [197, 705], [263, 697], [326, 654], [337, 748], [300, 706]]
 // White-dot origins and curve offsets: eight left, one above, one below,
@@ -109,11 +113,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   const dotsRef = useRef<HTMLDivElement>(null)
   const revealRef = useRef<SVGPathElement>(null)
   const liquidRef = useRef<HTMLCanvasElement>(null)
-  const knockoutRef = useRef<HTMLDivElement>(null)
-  const knockoutSvgRef = useRef<SVGSVGElement>(null)
-  const knockoutWordRef = useRef<SVGGElement>(null)
-  const knockoutTextRef = useRef<SVGTextElement>(null)
-  const knockoutProbeRef = useRef<SVGTextElement>(null)
+  const knockoutRefs = useRef<(HTMLDivElement | null)[]>([])
   const chaptersRef = useRef<HTMLElement>(null)
   const skipRef = useRef<HTMLButtonElement>(null)
   const skipVeilRef = useRef<HTMLDivElement>(null)
@@ -155,8 +155,15 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     // WebGL droplets replace the rounded windows; without WebGL the windows remain.
     const liquid = liquidCanvas && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? createLiquidReveal(liquidCanvas) : null
     const drops = new Float32Array(MAX_DROPS * 3)
-    const knockoutLayer = knockoutRef.current, knockoutSvg = knockoutSvgRef.current, knockoutWord = knockoutWordRef.current
-    const knockoutText = knockoutTextRef.current, knockoutProbe = knockoutProbeRef.current
+    const knockouts = KNOCKOUTS.map(({ lines, zoom }, index) => {
+      const layer = knockoutRefs.current[index]
+      const svg = layer?.querySelector("svg"), word = layer?.querySelector<SVGGElement>("[data-knockout-word]")
+      const text = layer?.querySelector<SVGTextElement>("[data-knockout-text]"), probe = layer?.querySelector<SVGTextElement>("[data-knockout-probe]")
+      if (!layer || !svg || !word || !text || !probe) return null
+      // The zoom is written by hand: a cached SVG origin kept stale offsets across re-measures.
+      return { layer, svg, word, text, probe, zoom, letter: zoom ? lines.join("").indexOf(zoom.letter) : -1, view: { scale: 1, x: 0, y: 0 }, last: "" }
+    })
+    const inkCanvas = document.createElement("canvas").getContext("2d")
     const chapterRail = chaptersRef.current
     const chapterButtons = Array.from(chapterRail?.querySelectorAll<HTMLButtonElement>("[data-chapter]") ?? [])
     let textCues: { start: number; duration: number }[] = []
@@ -235,49 +242,61 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       else window.addEventListener("load", schedulePreload, { once: true })
     }
 
-    // The knockout zoom is written by hand: a cached SVG origin kept stale offsets
-    // across re-measures and could leave the word shifted towards the top-left.
-    const knockoutZoom = { scale: 1, x: 0, y: 0 }
-    let lastZoom = ""
-    const applyKnockoutZoom = () => {
-      const { scale, x, y } = knockoutZoom
+    const applyKnockoutZoom = () => knockouts.forEach(knockout => {
+      if (!knockout) return
+      const { scale, x, y } = knockout.view
       const transform = `translate(${x} ${y}) scale(${scale}) translate(${-x} ${-y})`
-      if (transform !== lastZoom) knockoutWord?.setAttribute("transform", lastZoom = transform)
-    }
-    // Fit the knockout word to the stage (one line, or two stacked on phones) and zoom
-    // from inside the stem of its L. Only the hidden probe is reset for measuring, so a
-    // failed measurement leaves the visible word where it was.
+      if (transform !== knockout.last) knockout.word.setAttribute("transform", knockout.last = transform)
+    })
+    // Fit each knockout word to the stage (one line, or stacked on phones) and aim its zoom.
+    // Only the hidden probe is reset for measuring, so a failed measurement leaves the visible word where it was.
     function measureKnockout() {
-      if (!knockoutSvg || !knockoutWord || !knockoutText || !knockoutProbe) return
       const width = stage!.clientWidth, height = stage!.clientHeight, stacked = phoneFraming.matches
-      try {
-        knockoutProbe.setAttribute("font-size", "100"); knockoutProbe.setAttribute("x", "0"); knockoutProbe.setAttribute("y", "0")
-        knockoutProbe.querySelectorAll("tspan").forEach(line => { line.removeAttribute("x"); line.removeAttribute("y") })
-        // Not laid out yet: fonts or the next resize will measure again.
-        if (!knockoutProbe.getNumberOfChars()) return
-        const natural = knockoutProbe.getComputedTextLength()
-        // Stacked lines centre on their visible glyphs, ignoring the joining space.
-        const lineWidths = stacked ? Array.from(knockoutProbe.querySelectorAll("tspan"), line => line.getSubStringLength(0, line.textContent!.trimEnd().length)) : []
-        if (!natural || lineWidths.some(lineWidth => !lineWidth)) return
-        const size = stacked ? Math.min(width * .8 / Math.max(...lineWidths) * 100, height * .3) : Math.min(width * .86 / natural * 100, height * .42)
-        const lineHeight = size * .88
-        knockoutSvg.setAttribute("viewBox", `0 0 ${width} ${height}`)
-        for (const node of [knockoutProbe, knockoutText]) {
-          node.setAttribute("font-size", String(size))
-          node.setAttribute("x", stacked ? "0" : String((width - natural * size / 100) / 2))
-          node.setAttribute("y", stacked ? "0" : String(height / 2 + size * .34))
-          node.querySelectorAll("tspan").forEach((line, index) => {
-            if (!stacked) { line.removeAttribute("x"); line.removeAttribute("y"); return }
-            line.setAttribute("x", String((width - lineWidths[index] * size / 100) / 2))
-            line.setAttribute("y", String(height / 2 + (index - .5) * lineHeight + size * .34))
-          })
+      knockouts.forEach(knockout => {
+        if (!knockout) return
+        const { svg, text, probe, zoom, letter, view } = knockout
+        try {
+          probe.setAttribute("font-size", "100"); probe.setAttribute("x", "0"); probe.setAttribute("y", "0")
+          probe.querySelectorAll("tspan").forEach(line => { line.removeAttribute("x"); line.removeAttribute("y") })
+          // Not laid out yet: fonts or the next resize will measure again.
+          if (!probe.getNumberOfChars()) return
+          const natural = probe.getComputedTextLength()
+          // Stacked lines centre on their visible glyphs, ignoring the joining space.
+          const lines = Array.from(probe.querySelectorAll("tspan"))
+          const lineWidths = stacked ? lines.map(line => line.getSubStringLength(0, line.textContent!.trimEnd().length)) : []
+          if (!natural || lineWidths.some(lineWidth => !lineWidth)) return
+          const size = stacked ? Math.min(width * .8 / Math.max(...lineWidths) * 100, height * .3) : Math.min(width * .86 / natural * 100, height * .42)
+          const lineHeight = size * .88, middle = (lines.length - 1) / 2
+          svg.setAttribute("viewBox", `0 0 ${width} ${height}`)
+          for (const node of [probe, text]) {
+            node.setAttribute("font-size", String(size))
+            node.setAttribute("x", stacked ? "0" : String((width - natural * size / 100) / 2))
+            node.setAttribute("y", stacked ? "0" : String(height / 2 + size * .34))
+            node.querySelectorAll("tspan").forEach((line, index) => {
+              if (!stacked) { line.removeAttribute("x"); line.removeAttribute("y"); return }
+              line.setAttribute("x", String((width - lineWidths[index] * size / 100) / 2))
+              line.setAttribute("y", String(height / 2 + (index - middle) * lineHeight + size * .34))
+            })
+          }
+          if (!zoom || letter < 0) return
+          const glyph = probe.getExtentOfChar(letter)
+          if (zoom.stem !== undefined) { view.x = glyph.x + glyph.width * zoom.stem; view.y = glyph.y + glyph.height * .62 }
+          else if (inkCanvas) {
+            // Aim at the ink of the glyph itself (a full stop sits low in its box).
+            const style = getComputedStyle(probe)
+            inkCanvas.font = `${style.fontWeight} ${size}px ${style.fontFamily}`
+            const ink = inkCanvas.measureText(zoom.letter)
+            let line = 0
+            for (let count = 0; line < lines.length - 1 && count + lines[line].textContent!.length <= letter; line++) count += lines[line].textContent!.length
+            const baseline = stacked ? Number(lines[line].getAttribute("y")) : height / 2 + size * .34
+            view.x = glyph.x + (ink.actualBoundingBoxRight - ink.actualBoundingBoxLeft) / 2
+            view.y = baseline - (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2
+          }
+        } catch {
+          // Keep the last good layout; the next layout change measures again.
         }
-        const stem = knockoutProbe.getExtentOfChar(KNOCKOUT_ZOOM_LETTER)
-        knockoutZoom.x = stem.x + stem.width * KNOCKOUT_STEM_CENTRE; knockoutZoom.y = stem.y + stem.height * .62
-        applyKnockoutZoom()
-      } catch {
-        // Keep the last good layout; the next layout change measures again.
-      }
+      })
+      applyKnockoutZoom()
     }
     // All layout reads happen on layout changes, never in the scroll renderer.
     const geometry = { width: 1, height: 1, frameX: 0, frameY: 0, frameWidth: 1, frameHeight: 1, originX: 0, originY: 0, seedRadius: 4, headerHeight: 90, range: 1, phone: false }
@@ -515,12 +534,20 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       timeline.fromTo([shade, controls], { opacity: 0 }, { opacity: 1, duration: reduced ? 0.1 : 0.05 }, reduced ? 0.3 : JOURNEY.controls)
       const beats = reduced ? [[0.36, 0.53], [0.57, 0.75], [0.79, 1.08]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
       beats.forEach(([start, end], index) => {
-        if (index === 1 && !reduced && knockoutLayer && knockoutWord) {
-          // Darkness closes around the giant word, then the camera flies through its L.
-          timeline.fromTo(knockoutLayer, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.02 }, start - 0.005)
-          timeline.fromTo(knockoutZoom, { scale: 1.45 }, { scale: 1, duration: 0.035, ease: "power3.out" }, start - 0.005)
-          timeline.fromTo(knockoutZoom, { scale: 1 }, { scale: 34, duration: 0.03, ease: "power3.in", immediateRender: false }, end - 0.03)
-          timeline.to(knockoutLayer, { autoAlpha: 0, duration: 0.012, ease: "none" }, end - 0.012)
+        const knockout = knockouts[index]
+        if (!reduced && knockout) {
+          // Darkness closes around the giant word, then the camera either flies through one of its
+          // letters or the darkness lifts off. The last word is gone just as the page takes over.
+          const leave = Math.min(end, 1)
+          timeline.fromTo(knockout.layer, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.02 }, start - 0.005)
+          timeline.fromTo(knockout.view, { scale: 1.45 }, { scale: 1, duration: 0.035, ease: "power3.out" }, start - 0.005)
+          if (knockout.zoom) {
+            timeline.fromTo(knockout.view, { scale: 1 }, { scale: 34, duration: 0.03, ease: "power3.in", immediateRender: false }, leave - 0.03)
+            timeline.to(knockout.layer, { autoAlpha: 0, duration: 0.012, ease: "none" }, leave - 0.012)
+          } else {
+            timeline.fromTo(knockout.view, { scale: 1 }, { scale: .92, duration: 0.02, ease: "power2.in", immediateRender: false }, leave - 0.02)
+            timeline.to(knockout.layer, { autoAlpha: 0, duration: 0.02, ease: "none" }, leave - 0.02)
+          }
           return
         }
         const enter = reduced ? 0.04 : 0.025
@@ -531,7 +558,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       if (continueStory && story && header) {
         timeline.addLabel("label", 1.08).addLabel("connection", 1.425).addLabel("curator", 1.26).addLabel("reading", 1.5)
         timeline.fromTo(stage, { backgroundColor: "#0b0c0b" }, { backgroundColor: "#e9e5dc", duration: 0.22 }, 1)
-        timeline.to(captions[2], { opacity: 0, y: reduced ? 0 : -24, duration: 0.05 }, 1)
+        if (reduced || !knockouts[2]) timeline.to(captions[2], { opacity: 0, y: reduced ? 0 : -24, duration: 0.05 }, 1)
         timeline.to(shade, { opacity: 0, duration: 0.12 }, 1)
         timeline.to(controls, { opacity: 0, duration: 0.05 }, 1)
         // The original film remains the same element and keeps its aspect ratio.
@@ -724,18 +751,18 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           </div>
           <canvas className={styles.liquid} ref={liquidRef} aria-hidden="true" />
           <div className={styles.filmShade} aria-hidden="true" />
-          <div className={styles.knockout} ref={knockoutRef} aria-hidden="true">
-            <svg ref={knockoutSvgRef} preserveAspectRatio="none" focusable="false">
+          {KNOCKOUTS.map(({ lines }, index) => <div key={lines.join(" ")} className={styles.knockout} ref={node => { knockoutRefs.current[index] = node }} aria-hidden="true">
+            <svg preserveAspectRatio="none" focusable="false">
               <defs>
-                <mask id={knockoutId} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+                <mask id={`${knockoutId}-${index}`} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
                   <rect width="100%" height="100%" fill="#fff" />
-                  <g ref={knockoutWordRef}><text ref={knockoutTextRef} fill="#000">{KNOCKOUT_LINES.map(line => <tspan key={line}>{line}</tspan>)}</text></g>
+                  <g data-knockout-word><text data-knockout-text fill="#000">{lines.map(line => <tspan key={line}>{line}</tspan>)}</text></g>
                 </mask>
               </defs>
-              <rect width="100%" height="100%" fill="#0b0c0b" mask={`url(#${knockoutId})`} />
-              <text ref={knockoutProbeRef} visibility="hidden">{KNOCKOUT_LINES.map(line => <tspan key={line}>{line}</tspan>)}</text>
+              <rect width="100%" height="100%" fill="#0b0c0b" mask={`url(#${knockoutId}-${index})`} />
+              <text data-knockout-probe visibility="hidden">{lines.map(line => <tspan key={line}>{line}</tspan>)}</text>
             </svg>
-          </div>
+          </div>)}
           <div className={styles.caption} aria-hidden="true">{["DOTS", "ARE", "EVERYWHERE."].map((text, index) => <p key={text} className={styles[`beat${index}`]}>{text}</p>)}</div>
           <div className={styles.controls}><button onClick={replay} aria-label="Replay opener"><RotateCcw size={15} aria-hidden="true" /><span>Replay</span></button></div>
           {continueStory && <button className={styles.skip} ref={skipRef} onClick={skipIntro}>Skip intro<ArrowDown size={14} aria-hidden="true" /></button>}
