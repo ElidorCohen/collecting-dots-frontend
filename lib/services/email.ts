@@ -39,7 +39,7 @@ export class EmailService {
   private accessToken: string | null;
 
   constructor() {
-    this.senderEmail = 'office@collectingdots.com';
+    this.senderEmail = 'demos@collectingdots.com';
     this.labelName = 'Collecting Dots Records';
     this.clientId = process.env.GMAIL_CLIENT_ID || '';
     this.clientSecret = process.env.GMAIL_CLIENT_SECRET || '';
@@ -49,12 +49,6 @@ export class EmailService {
     if (!this.clientId || !this.clientSecret || !this.refreshToken) {
       throw new Error('Gmail API credentials not configured in environment variables');
     }
-  }
-
-  /** Where new demos are delivered: the demos inbox, unless DEMO_INBOX_EMAIL names another. */
-  private get demoInbox(): string {
-    const configured = oneLine(process.env.DEMO_INBOX_EMAIL || '').toLowerCase();
-    return isAddress(configured) ? configured : 'demos@collectingdots.com';
   }
 
   /**
@@ -85,12 +79,12 @@ export class EmailService {
   /**
    * Post a raw message to Gmail, refreshing an expired token once. Returns the HTTP status.
    */
-  private async postRawMessage(url: string, raw: string): Promise<number> {
+  private async postRawMessage(url: string, raw: string, extra: object = {}): Promise<number> {
     const encoded = Buffer.from(raw).toString('base64url');
     const post = async (token: string) => fetch(url, {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ raw: encoded }),
+      body: JSON.stringify({ raw: encoded, ...extra }),
     });
 
     let response = await post(await this.getAccessToken());
@@ -114,8 +108,7 @@ export class EmailService {
     to: string,
     subject: string,
     htmlBody: string,
-    textBody: string,
-    replyTo?: { name: string; address: string }
+    textBody: string
   ): Promise<boolean> {
     try {
       const recipient = oneLine(to);
@@ -125,10 +118,6 @@ export class EmailService {
         From: mailbox(this.labelName, this.senderEmail),
         Subject: encodeWord(subject),
       };
-      if (replyTo) {
-        headers.From = mailbox(`${replyTo.name} via ${this.labelName}`, this.senderEmail);
-        headers['Reply-To'] = mailbox(replyTo.name, replyTo.address);
-      }
       const status = await this.postRawMessage(
         'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
         buildMessage(headers, textBody, htmlBody)
@@ -164,16 +153,29 @@ export class EmailService {
   }
 
   /**
-   * Deliver a new demo to the demos inbox, from the label with the artist as Reply-To,
-   * so pressing Reply there answers the artist.
+   * Put a new demo into the demos inbox as a message from the artist, so pressing Reply
+   * answers them. (Mailing the inbox from itself would not work: Gmail answers a message
+   * you sent yourself back to yourself, whatever its Reply-To says.) Placing it directly
+   * also keeps the inbox's auto-reply from answering it. Needs the gmail.insert permission.
    */
   public async sendDemoToTeam(demo: TeamDemo): Promise<boolean> {
     try {
       const artistAddress = oneLine(demo.email);
       if (!isAddress(artistAddress)) throw new Error('Invalid artist address');
-      const artist = { name: demo.full_name || demo.artist_name, address: artistAddress };
       const { subject, htmlBody, textBody } = getDemoForTeam(demo);
-      return await this.sendEmailViaGmailAPI(this.demoInbox, subject, htmlBody, textBody, artist);
+      const message = buildMessage({
+        From: mailbox(demo.full_name || demo.artist_name, artistAddress),
+        To: mailbox(this.labelName, this.senderEmail),
+        Subject: encodeWord(subject),
+        Date: new Date().toUTCString(),
+        'Message-ID': `<demo-${randomBytes(12).toString('hex')}@collectingdots.com>`,
+      }, textBody, htmlBody);
+      const status = await this.postRawMessage(
+        'https://gmail.googleapis.com/gmail/v1/users/me/messages?internalDateSource=dateHeader',
+        message,
+        { labelIds: ['INBOX', 'UNREAD'] }
+      );
+      return status >= 200 && status < 300;
     } catch (error) {
       console.error('Failed to deliver demo to the team:', error);
       return false;
