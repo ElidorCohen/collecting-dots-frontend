@@ -12,8 +12,19 @@ const expiry = (url: string) => {
 // A visitor who pauses keeps the site quiet on later visits until they press play again.
 const PAUSED_KEY = "cd-music-paused"
 const VOLUME = 0.55
-// Seconds: the overlap between one track and the next, a fade-in after a pause, and a skip.
-const CROSSFADE = 3, FADE_IN = 1.6, SKIP_FADE = 1
+// Previews are cut from the middle of a song: they start at full volume and stop dead, so the player makes its
+// own transitions. The outgoing track fades out first, and the next one only comes in (after `delay` seconds)
+// once the first is mostly gone, so two beats never clash at full volume. Times are in seconds.
+type Transition = { out: number; delay: number; in: number }
+const NEXT_TRACK: Transition = { out: 2.5, delay: 1.2, in: 3 }
+const SKIP: Transition = { out: .6, delay: .25, in: 1.2 }
+const CUT: Transition = { out: 0, delay: 0, in: .3 }
+// The hand-over starts this long before a preview ends, so its last (often abrupt) seconds are never heard
+const LEAD = 4
+const FADE_IN = 1.6
+// Each preview is measured and levelled to this loudness (K-weighted, gated, in dB), so a quiet preview doesn't
+// follow a loud one at half the volume. Boosts are limited, and a limiter on the output catches any peaks.
+const TARGET_LOUDNESS = -10.5
 // A twentieth of a second of silence, played once on the second deck during the first tap so phones let it play later on its own
 const SILENCE = "data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA"
 
@@ -29,13 +40,48 @@ function shuffle<T>(items: T[]) {
   return copy
 }
 
+// Fade shapes (0 → 1 over the fade): a fade-out drops quickly at first, a fade-in eases in and out
+const fadeOutShape = (t: number) => 1 - (1 - t) ** 2
+const fadeInShape = (t: number) => t * t * (3 - 2 * t)
+
+// Loudness of an audio file, roughly as people hear it: K-weighted (less bass, more presence),
+// averaged over 100 ms blocks, ignoring silence and quiet passages (like EBU R128).
+async function loudnessOf(bytes: ArrayBuffer) {
+  const Offline = window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext
+  if (!Offline) return null
+  const decoded = await new Offline(2, 1, 22050).decodeAudioData(bytes)
+  const offline = new Offline(decoded.numberOfChannels, decoded.length, decoded.sampleRate)
+  const source = offline.createBufferSource(), highpass = offline.createBiquadFilter(), shelf = offline.createBiquadFilter()
+  source.buffer = decoded
+  highpass.type = "highpass"; highpass.frequency.value = 60; highpass.Q.value = .5
+  shelf.type = "highshelf"; shelf.frequency.value = 1500; shelf.gain.value = 4
+  source.connect(highpass).connect(shelf).connect(offline.destination)
+  source.start()
+  const weighted = await offline.startRendering()
+  const block = Math.round(weighted.sampleRate / 10), powers: number[] = []
+  for (let begin = 0; begin + block <= weighted.length; begin += block) {
+    let sum = 0
+    for (let channel = 0; channel < weighted.numberOfChannels; channel++) {
+      const data = weighted.getChannelData(channel)
+      for (let i = begin; i < begin + block; i++) sum += data[i] * data[i]
+    }
+    powers.push(sum / (block * weighted.numberOfChannels))
+  }
+  const mean = (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length
+  const audible = powers.filter(power => power > 1e-7)
+  if (!audible.length) return null
+  const gated = audible.filter(power => power > mean(audible) / 10)
+  return 10 * Math.log10(mean(gated))
+}
+
 /**
  * Label music for the whole site: 30-second previews from the Collecting Dots playlist in a random order.
- * Two decks take turns: three seconds before a track ends the next one starts on the other deck and they
- * crossfade, so there is no silence between tracks. The fades run through Web Audio, because iPhones ignore
- * an audio element's volume (Deezer's preview files allow this).
- * Only the short track list (cached at the edge) and the first track's link are needed to start; the next
- * track's link and audio are loaded on the idle deck while the current one plays.
+ * Two decks take turns: a few seconds before a track ends it fades out and the next one fades in on the other
+ * deck, so there is no silence between tracks. The fades run through Web Audio, because iPhones ignore an audio
+ * element's volume (Deezer's preview files allow this).
+ * Only the short track list (cached at the edge) and the first track's link are needed to start. The next
+ * track is downloaded whole while the current one plays (so the hand-over never waits on the network) and
+ * its loudness is measured from the same download.
  * Browsers only allow sound after the visitor's first click, tap or key press, so it starts on the
  * first of those (or straight away where the browser allows it). Other sound on the page, such as a
  * release preview, holds it, and it carries on when that stops.
@@ -45,10 +91,13 @@ export default function SiteMusic() {
   const dockRef = useRef<HTMLDivElement>(null), progressRef = useRef<HTMLSpanElement>(null)
   const queue = useRef<Track[]>([]), index = useRef(0), retried = useRef<number | null>(null)
   const links = useRef(new Map<number, Promise<string | null>>()), skips = useRef(0)
+  const downloads = useRef(new Map<number, Promise<string | null>>()), levels = useRef(new Map<number, number>())
   const wanted = useRef(false), held = useRef<HTMLMediaElement | null>(null)
   // Which deck is playing now; the other one holds the next track (or is still fading out)
   const active = useRef(0), mixer = useRef<Mixer | null>(null), noMixer = useRef(false), unlocked = useRef(false)
-  const fades = useRef<number[]>([]), handover = useRef(0), handedOver = useRef("")
+  // The track loaded on each deck, and the next track waiting (downloaded) on the idle deck
+  const deckTrack = useRef<(number | null)[]>([null, null]), prepared = useRef<{ id: number; src: string } | null>(null)
+  const fades = useRef<number[]>([]), handover = useRef(0), switching = useRef(false), handedOver = useRef("")
   const [track, setTrack] = useState<Track | null>(null)
   const [playing, setPlaying] = useState(false), [ready, setReady] = useState(false)
   // Sound is waiting for the visitor's first tap (phones never allow it earlier; a scroll does not count)
@@ -56,6 +105,7 @@ export default function SiteMusic() {
 
   const decks = () => [deckA.current, deckB.current]
   const syncPlaying = () => setPlaying(Boolean(decks()[active.current] && !decks()[active.current]!.paused))
+  const levelFor = (track: Track) => levels.current.get(track.deezerId) ?? VOLUME
 
   // Fresh signed link for a track, fetched once and reused until it is close to expiring
   const resolved = useRef(new Map<number, string>())
@@ -72,6 +122,49 @@ export default function SiteMusic() {
     return pending
   }
 
+  // Measures a preview's loudness once and works out the volume that brings it to the common level
+  async function measure(id: number, bytes: ArrayBuffer) {
+    if (levels.current.has(id)) return
+    try {
+      const loudness = await loudnessOf(bytes)
+      if (loudness === null) return
+      const boost = Math.min(6, Math.max(-9, TARGET_LOUDNESS - loudness))
+      levels.current.set(id, Math.min(1, VOLUME * 10 ** (boost / 20)))
+    } catch { /* the track plays at the standard volume */ }
+  }
+
+  // The whole preview as a local file (measured on the way), so the hand-over never waits on the network.
+  // Where the download fails the signed link is used instead, which streams.
+  function download(track: Track): Promise<string | null> {
+    let pending = downloads.current.get(track.deezerId)
+    if (!pending) {
+      pending = link(track).then(async url => {
+        if (!url) return null
+        try {
+          const response = await fetch(url)
+          if (!response.ok) return url
+          const bytes = await response.arrayBuffer()
+          await measure(track.deezerId, bytes.slice(0))
+          return URL.createObjectURL(new Blob([bytes], { type: response.headers.get("content-type") || "audio/mpeg" }))
+        } catch { return url }
+      }).finally(() => downloads.current.delete(track.deezerId))
+      downloads.current.set(track.deezerId, pending)
+    }
+    return pending
+  }
+
+  // Loads a source on a deck, releasing the local file it held before
+  function setSource(deck: number, src: string, id: number | null) {
+    const audio = decks()[deck]
+    if (!audio) return
+    deckTrack.current[deck] = id
+    const old = audio.getAttribute("src") || ""
+    if (old === src) return
+    audio.src = src
+    if (prepared.current?.src === old) prepared.current = null
+    if (old.startsWith("blob:")) URL.revokeObjectURL(old)
+  }
+
   // The track after the current one; once the whole list has played it is shuffled again,
   // without repeating the track that just played.
   function nextIndex() {
@@ -83,19 +176,21 @@ export default function SiteMusic() {
     return queue.current.length > 1 ? 1 : 0
   }
 
-  // While one track plays, the next one's link and first seconds of audio load on the idle deck
+  // While one track plays, the next one downloads and waits on the idle deck
   function prepareNext() {
     if (!queue.current.length) return
     const upcoming = queue.current[nextIndex()]
-    void link(upcoming).then(url => {
-      const idle = decks()[1 - active.current]
-      if (!url || !idle || !idle.paused) return
+    if (prepared.current?.id === upcoming.deezerId) return
+    void download(upcoming).then(src => {
+      const deck = 1 - active.current, idle = decks()[deck]
+      if (!src || !idle || !idle.paused || switching.current || queue.current[index.current + 1] !== upcoming) return
       idle.preload = "auto"
-      if (idle.src !== url) idle.src = url
+      setSource(deck, src, upcoming.deezerId)
+      prepared.current = { id: upcoming.deezerId, src }
     })
   }
 
-  // Both decks run through a gain each, created on the first play (inside the visitor's tap where needed)
+  // Both decks run through a gain each, then a limiter; created on the first play (inside the visitor's tap where needed)
   function ensureMixer() {
     if (mixer.current || noMixer.current) return mixer.current
     const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
@@ -103,10 +198,14 @@ export default function SiteMusic() {
     if (!Context || !elements[0] || !elements[1]) { noMixer.current = true; return null }
     try {
       const context = new Context()
+      const limiter = context.createDynamicsCompressor()
+      limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20
+      limiter.attack.value = .002; limiter.release.value = .2
+      limiter.connect(context.destination)
       const gains = elements.map(element => {
         const gain = context.createGain()
         gain.gain.value = 0
-        context.createMediaElementSource(element!).connect(gain).connect(context.destination)
+        context.createMediaElementSource(element!).connect(gain).connect(limiter)
         return gain
       })
       mixer.current = { context, gains }
@@ -117,27 +216,27 @@ export default function SiteMusic() {
     return mixer.current
   }
 
-  // Moves a deck's volume to `to` over `seconds` on an equal-power curve, so a crossfade keeps the same loudness
-  function ramp(deck: number, to: number, seconds: number) {
+  // Moves a deck's volume to `to` over `seconds` along `shape`, starting after `delay` seconds
+  function ramp(deck: number, to: number, seconds: number, shape = fadeInShape, delay = 0) {
     const element = decks()[deck]
     if (!element) return
-    const curve = (t: number, from: number) => to > from ? from + (to - from) * Math.sin(t * Math.PI / 2) : to + (from - to) * Math.cos(t * Math.PI / 2)
     const mix = mixer.current
     if (mix) {
-      const gain = mix.gains[deck].gain, now = mix.context.currentTime, from = gain.value
+      const gain = mix.gains[deck].gain, now = mix.context.currentTime, from = gain.value, begin = now + delay
       gain.cancelScheduledValues(now)
       gain.setValueAtTime(from, now)
-      if (seconds <= 0) { gain.setValueAtTime(to, now); return }
-      for (let step = 1; step <= 24; step++) gain.linearRampToValueAtTime(curve(step / 24, from), now + seconds * step / 24)
+      if (seconds <= 0) { gain.setValueAtTime(to, begin); return }
+      gain.setValueAtTime(from, begin)
+      for (let step = 1; step <= 24; step++) gain.linearRampToValueAtTime(from + (to - from) * shape(step / 24), begin + seconds * step / 24)
       return
     }
     // Without Web Audio: a timer on the element's volume, which also finishes in a background tab
     window.clearInterval(fades.current[deck])
-    const from = element.volume, begin = performance.now()
-    if (seconds <= 0) { element.volume = to; return }
+    const from = element.volume, begin = performance.now() + delay * 1000
+    if (seconds <= 0 && delay <= 0) { element.volume = to; return }
     fades.current[deck] = window.setInterval(() => {
-      const t = Math.min(1, (performance.now() - begin) / (seconds * 1000))
-      element.volume = Math.min(1, Math.max(0, curve(t, from)))
+      const t = Math.min(1, Math.max(0, (performance.now() - begin) / (Math.max(seconds, .001) * 1000)))
+      element.volume = Math.min(1, Math.max(0, from + (to - from) * shape(t)))
       if (t === 1) window.clearInterval(fades.current[deck])
     }, 50)
   }
@@ -149,7 +248,7 @@ export default function SiteMusic() {
     if (unlocked.current || !idle || !idle.paused) return
     unlocked.current = true
     if (!mixer.current) idle.volume = 0
-    if (!idle.src) idle.src = SILENCE
+    if (!idle.getAttribute("src")) idle.src = SILENCE
     idle.play().then(() => { if (idle !== decks()[active.current]) { idle.pause(); prepareNext() } }).catch(() => { unlocked.current = false })
   }
 
@@ -161,13 +260,15 @@ export default function SiteMusic() {
     // Both of these must happen synchronously inside the visitor's tap
     const mix = ensureMixer(), resuming = mix?.context.resume().catch(() => undefined)
     unlockIdle()
-    // A link already in hand plays without waiting, which keeps Safari's permission from the click
-    const known = resolved.current.get(current.deezerId)
-    const url = !fresh && known && expiry(known) - Date.now() > 10_000 ? known : await link(current, fresh)
-    // A track with no preview is skipped, but a list where nothing loads stops instead of spinning
-    if (!url) { if (++skips.current < queue.current.length) next(); return false }
-    if (current !== queue.current[index.current] || deck !== active.current) return false
-    if (audio.src !== url) { audio.src = url; handedOver.current = "" }
+    if (fresh || deckTrack.current[deck] !== current.deezerId || !audio.getAttribute("src")) {
+      // A link already in hand plays without waiting, which keeps Safari's permission from the click
+      const known = resolved.current.get(current.deezerId)
+      const url = !fresh && known && expiry(known) - Date.now() > 10_000 ? known : await link(current, fresh)
+      // A track with no preview is skipped, but a list where nothing loads stops instead of spinning
+      if (!url) { if (++skips.current < queue.current.length) next(); return false }
+      if (current !== queue.current[index.current] || deck !== active.current) return false
+      setSource(deck, url, current.deezerId)
+    }
     try {
       ramp(deck, 0, 0)
       await audio.play()
@@ -176,38 +277,49 @@ export default function SiteMusic() {
         await Promise.race([resuming, new Promise(resolve => window.setTimeout(resolve, 600))])
         if ((mix.context.state as string) !== "running") { audio.pause(); return false }
       }
-      skips.current = 0; setWaiting(false); ramp(deck, VOLUME, FADE_IN); prepareNext(); return true
+      skips.current = 0; setWaiting(false); ramp(deck, levelFor(current), FADE_IN); prepareNext(); return true
     } catch { return false }
   }
 
-  // Hands over to the next track on the other deck, the two overlapping for `seconds`
-  async function crossfade(seconds: number) {
-    if (!queue.current.length) return
+  // Hands over to the next track on the other deck
+  async function crossfade(transition: Transition) {
+    if (!queue.current.length || switching.current) return
     const from = active.current, to = 1 - from
     const outgoing = decks()[from], incoming = decks()[to]
     if (!outgoing || !incoming) return
-    index.current = nextIndex(); retried.current = null
-    const upcoming = queue.current[index.current]
-    setTrack(upcoming)
-    const url = await link(upcoming)
-    if (upcoming !== queue.current[index.current] || active.current !== from) return
-    if (!url) { if (++skips.current < queue.current.length) void crossfade(seconds); return }
+    switching.current = true
     window.clearTimeout(handover.current)
-    if (incoming.src !== url) incoming.src = url
+    const begun = performance.now()
+    // The outgoing track starts fading at once, whatever the next one still needs
+    ramp(from, 0, transition.out, fadeOutShape)
+    let upcoming: Track | undefined, src: string | null = null
+    // A track with no preview is passed over, but a list where nothing loads stops
+    for (let tries = 0; tries < queue.current.length && !src; tries++) {
+      index.current = nextIndex(); retried.current = null
+      upcoming = queue.current[index.current]
+      setTrack(upcoming)
+      src = prepared.current?.id === upcoming.deezerId ? prepared.current.src : await download(upcoming)
+      if (active.current !== from || !wanted.current || held.current) { switching.current = false; return }
+    }
+    if (!src || !upcoming) { switching.current = false; return }
+    prepared.current = null
+    setSource(to, src, upcoming.deezerId)
     incoming.currentTime = 0
-    active.current = to; handedOver.current = ""
     ramp(to, 0, 0)
+    active.current = to
     try { await incoming.play() } catch {
-      // The browser refused the second deck: let the track play out on the first one instead
-      active.current = from; next(); return
+      // The browser refused the second deck: carry on with the first one instead
+      active.current = from; switching.current = false; next(); return
     }
     skips.current = 0
-    ramp(to, VOLUME, seconds); ramp(from, 0, seconds)
+    const waited = (performance.now() - begun) / 1000
+    ramp(to, levelFor(upcoming), transition.in, fadeInShape, Math.max(0, transition.delay - waited))
     syncPlaying()
     handover.current = window.setTimeout(() => {
+      switching.current = false
       if (active.current !== from) outgoing.pause()
       prepareNext()
-    }, seconds * 1000 + 150)
+    }, Math.max(0, transition.out - waited) * 1000 + 150)
   }
 
   // Straight to the next track on the active deck (after an error, or a skip while paused)
@@ -220,6 +332,7 @@ export default function SiteMusic() {
 
   function pauseAll() {
     window.clearTimeout(handover.current)
+    switching.current = false
     decks().forEach((deck, position) => {
       if (!deck) return
       deck.pause()
@@ -238,7 +351,7 @@ export default function SiteMusic() {
     const wasPlaying = playing
     wanted.current = true; held.current = null
     localStorage.removeItem(PAUSED_KEY)
-    if (wasPlaying) void crossfade(SKIP_FADE)
+    if (wasPlaying) void crossfade(SKIP)
     else next()
   }
 
@@ -266,11 +379,18 @@ export default function SiteMusic() {
     const begin = async (tracks: Track[]) => {
       queue.current = tracks
       if (!tracks.length || controller.signal.aborted) return
-      setTrack(tracks[0]); setReady(true)
-      // With the link in hand the audio can start buffering, so the first tap plays at once
-      void link(tracks[0]).then(url => {
-        const audio = decks()[active.current]
-        if (url && audio && !audio.src && queue.current[index.current] === tracks[0]) { audio.preload = "auto"; audio.src = url }
+      const first = tracks[0]
+      setTrack(first); setReady(true)
+      // With the link in hand the audio can start buffering, so the first tap plays at once. The first track
+      // streams (it must start quickly) and is measured from a separate download, then levelled gently.
+      void link(first).then(url => {
+        const deck = active.current, audio = decks()[deck]
+        if (!url) return
+        if (audio && !audio.getAttribute("src") && queue.current[index.current] === first) { audio.preload = "auto"; setSource(deck, url, first.deezerId) }
+        void fetch(url, { signal: controller.signal }).then(response => response.arrayBuffer()).then(bytes => measure(first.deezerId, bytes)).then(() => {
+          const playingNow = decks()[active.current]
+          if (!switching.current && deckTrack.current[active.current] === first.deezerId && playingNow && !playingNow.paused) ramp(active.current, levelFor(first), 2)
+        }).catch(() => undefined)
       })
       if (localStorage.getItem(PAUSED_KEY)) return
       wanted.current = true
@@ -331,22 +451,22 @@ export default function SiteMusic() {
     crossOrigin: "anonymous" as const, preload: "none" as const, onPlay: syncPlaying, onPause: syncPlaying,
     onEnded: (event: React.SyntheticEvent<HTMLAudioElement>) => {
       // Normally the next track has already taken over; this covers a missed hand-over (such as a throttled tab)
-      if (isActive(event.currentTarget) && wanted.current && !held.current) void crossfade(0)
+      if (isActive(event.currentTarget) && wanted.current && !held.current) void crossfade(CUT)
     },
     // The 30-second preview's progress runs along the top edge of the player, written straight to the DOM;
-    // three seconds before the end the next track starts on the other deck.
+    // a few seconds before the end the hand-over to the next track begins.
     onTimeUpdate: (event: React.SyntheticEvent<HTMLAudioElement>) => {
       const audio = event.currentTarget, { currentTime, duration } = audio
       if (!isActive(audio)) return
       if (progressRef.current) progressRef.current.style.transform = `scaleX(${duration ? Math.min(1, currentTime / duration) : 0})`
-      if (duration > CROSSFADE * 2 && duration - currentTime <= CROSSFADE && !audio.paused && handedOver.current !== audio.src && wanted.current && !held.current) {
+      if (duration > LEAD * 2 && duration - currentTime <= LEAD && !audio.paused && !switching.current && handedOver.current !== audio.src && wanted.current && !held.current) {
         handedOver.current = audio.src
-        void crossfade(CROSSFADE)
+        void crossfade(NEXT_TRACK)
       }
     },
     onError: (event: React.SyntheticEvent<HTMLAudioElement>) => {
       const audio = event.currentTarget
-      // The idle deck's preload failing doesn't matter: the link is fetched again when its turn comes
+      // The idle deck failing doesn't matter: its track is fetched again when its turn comes
       if (!isActive(audio) || audio.src === SILENCE || !audio.getAttribute("src")) return
       const current = queue.current[index.current]
       // An expired link gets one fresh try; a track that still fails is skipped.
