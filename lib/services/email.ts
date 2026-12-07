@@ -51,10 +51,10 @@ export class EmailService {
     }
   }
 
-  /** Where new demos are delivered. Until a dedicated address is chosen, the label's own inbox. */
+  /** Where new demos are delivered: the demos inbox, unless DEMO_INBOX_EMAIL names another. */
   private get demoInbox(): string {
     const configured = oneLine(process.env.DEMO_INBOX_EMAIL || '').toLowerCase();
-    return isAddress(configured) ? configured : this.senderEmail;
+    return isAddress(configured) ? configured : 'demos@collectingdots.com';
   }
 
   /**
@@ -83,15 +83,14 @@ export class EmailService {
   }
 
   /**
-   * Call a Gmail endpoint with a raw message, refreshing an expired token once.
-   * Returns the HTTP status, so callers can tell a missing permission (403) from other failures.
+   * Post a raw message to Gmail, refreshing an expired token once. Returns the HTTP status.
    */
-  private async postRawMessage(url: string, raw: string, extra: object = {}): Promise<number> {
+  private async postRawMessage(url: string, raw: string): Promise<number> {
     const encoded = Buffer.from(raw).toString('base64url');
     const post = async (token: string) => fetch(url, {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ raw: encoded, ...extra }),
+      body: JSON.stringify({ raw: encoded }),
     });
 
     let response = await post(await this.getAccessToken());
@@ -165,41 +164,16 @@ export class EmailService {
   }
 
   /**
-   * Deliver a new demo to the team's inbox so that pressing Reply answers the artist.
-   *
-   * When the demos go to the label's own inbox, the message is placed there as if the artist
-   * had mailed it (From: the artist), because Gmail answers a message you sent yourself back to
-   * yourself, whatever its Reply-To says. That needs the gmail.insert permission; without it the
-   * demo is still mailed, with the artist as Reply-To. Any other inbox gets a normal email
-   * from the label with the artist as Reply-To.
+   * Deliver a new demo to the demos inbox, from the label with the artist as Reply-To,
+   * so pressing Reply there answers the artist.
    */
   public async sendDemoToTeam(demo: TeamDemo): Promise<boolean> {
     try {
       const artistAddress = oneLine(demo.email);
       if (!isAddress(artistAddress)) throw new Error('Invalid artist address');
       const artist = { name: demo.full_name || demo.artist_name, address: artistAddress };
-      const inbox = this.demoInbox;
       const { subject, htmlBody, textBody } = getDemoForTeam(demo);
-
-      if (inbox === this.senderEmail.toLowerCase()) {
-        const message = buildMessage({
-          From: mailbox(artist.name, artist.address),
-          To: mailbox(this.labelName, inbox),
-          Subject: encodeWord(subject),
-          Date: new Date().toUTCString(),
-          'Message-ID': `<demo-${randomBytes(12).toString('hex')}@collectingdots.com>`,
-        }, textBody, htmlBody);
-        const status = await this.postRawMessage(
-          'https://gmail.googleapis.com/gmail/v1/users/me/messages?internalDateSource=dateHeader',
-          message,
-          { labelIds: ['INBOX', 'UNREAD'] }
-        );
-        if (status >= 200 && status < 300) return true;
-        if (status !== 403) return false;
-        console.warn('Gmail token lacks gmail.insert; mailing the demo with a Reply-To instead');
-      }
-
-      return await this.sendEmailViaGmailAPI(inbox, subject, htmlBody, textBody, artist);
+      return await this.sendEmailViaGmailAPI(this.demoInbox, subject, htmlBody, textBody, artist);
     } catch (error) {
       console.error('Failed to deliver demo to the team:', error);
       return false;
