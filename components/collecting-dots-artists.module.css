@@ -14,12 +14,13 @@
 .search { display: flex; align-items: center; width: min(100%, 190px); gap: 10px; border-bottom: 1px solid #a4a798; color: #5b5d53; }
 .search input { width: 100%; min-width: 0; height: 44px; padding: 10px 0; font-size: 12px; background: none; border: 0; color: var(--ink); border-radius: 0; }
 .search input::placeholder { color: #5b5d53; }
-/* Artists stand in pairs, one above the other, on every screen. Each caption keeps room for a name on two
-   lines, so a long name never overlaps the portrait below it or gets clipped at the bottom. */
-.gallery { --caption: 52px; --row-gap: 18px; --card-width: min(calc((100cqw - 10vw) / 6), calc((100cqh - 2 * var(--caption) - var(--row-gap)) * .375)); grid-column: 1 / -1; min-height: 0; container-type: size; }
-.galleryViewport { position: relative; height: 100%; margin-inline: calc(-1 * var(--gutter)); overflow: clip; }
-.roster { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: var(--card-width); grid-template-rows: repeat(2, minmax(0, 1fr)); align-content: center; align-items: start; height: 100%; width: max-content; column-gap: 2vw; row-gap: var(--row-gap); padding: 0 var(--gutter); margin: 0; list-style: none; will-change: transform; }
-.artistCard { width: 100%; min-width: 0; container: artist-card / inline-size; transition: filter .35s; }
+/* The roster is a wall of portraits that rises with the scroll; every other column drifts a little behind and
+   catches up, and the wall fades out at the top and bottom of its window. Each caption keeps room for a
+   name on two lines, so every row lines up and a long name never runs into the portrait below. */
+.gallery { --caption: 52px; --row-gap: clamp(18px, 3svh, 34px); --columns: 7; grid-column: 1 / -1; min-height: 0; }
+.galleryViewport { position: relative; height: 100%; margin-inline: calc(-1 * var(--gutter)); overflow: clip; mask-image: linear-gradient(180deg, transparent, #000 9%, #000 88%, transparent); }
+.roster { position: relative; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); align-items: start; column-gap: 2vw; row-gap: var(--row-gap); padding: 5svh var(--gutter) 10svh; margin: 0; list-style: none; will-change: transform; }
+.artistCard { width: 100%; min-width: 0; container: artist-card / inline-size; transition: filter .35s; will-change: transform; }
 .portrait { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; border: 0; padding: 0; background: none; perspective: 900px; text-align: left; color: var(--ink); -webkit-tap-highlight-color: transparent; touch-action: pan-y; cursor: pointer; }
 .photoSurface { --lens-x: 50; --lens-y: 45; --lens-radius: 0; position: absolute; inset: 0; display: block; background: #d1d3c7; transform-style: preserve-3d; overflow: clip; }
 .photoSurface > img, .colourLayer > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; user-select: none; }
@@ -114,7 +115,7 @@
   .galleryInstruction { font-size: 12px; max-width: none; }
   .galleryInstruction > span { display: none; }
   .search { width: 100%; }
-  .gallery { --caption: 48px; --card-width: min(calc((100cqw - 8vw) / 5), calc((100cqh - 2 * var(--caption) - var(--row-gap)) * .375)); }
+  .gallery { --caption: 48px; --columns: 5; }
   .cardCaption { gap: 7px; }
 }
 @media (max-width: 699px) {
@@ -126,8 +127,8 @@
   .index { grid-column: 1; }
   .galleryInstruction { display: none; }
   .search { width: 100%; }
-  .gallery { --caption: 44px; --row-gap: 14px; --card-width: min(calc((100cqw - 24px) / 2), calc((100cqh - 2 * var(--caption) - var(--row-gap)) * .375)); grid-column: 1; }
-  .roster { column-gap: 24px; }
+  .gallery { --caption: 44px; --row-gap: 18px; --columns: 2; grid-column: 1; }
+  .roster { column-gap: 18px; padding-top: 3svh; }
   .cardCaption { margin-top: 9px; gap: 7px; height: calc(var(--caption) - 9px); }
   .cardCaption h3 { font-size: clamp(11px, 10.5cqi, 16px); line-height: 1.05; }
   .cardNumber { font-size: 11px; padding-top: 2px; }
@@ -179,9 +180,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .section { height: auto; margin-top: 0; scroll-margin-top: 0; background: var(--paper); }
-  .stage { position: relative; height: 100svh; }
-  .panel { clip-path: none; }
-  .galleryViewport { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+  .stage { position: relative; height: auto; }
+  .panel { position: relative; clip-path: none; }
+  .galleryViewport { overflow: visible; mask-image: none; }
   .roster { will-change: auto; }
   .colourLayer { clip-path: none; }
   .focusRing, .connector, .portraitHint { display: none; }

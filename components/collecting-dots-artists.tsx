@@ -5,13 +5,17 @@ import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { sectionScrub } from "@/lib/scroll-feel"
-import { ArrowLeft, ArrowRight, ArrowUpRight, Search, X } from "lucide-react"
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Search, X } from "lucide-react"
 import { fetchLabelArtists, type LabelArtist } from "@/lib/artists"
 import styles from "./collecting-dots-artists.module.css"
 
 gsap.registerPlugin(useGSAP, ScrollTrigger)
 
-const ARTIST_SCROLL_RATIO = .38
+// The roster rises with the scroll at nearly the same pace (a touch faster, so 43 artists don't take forever)
+const ARTIST_SCROLL_RATIO = .82
+// Every other column starts lower by this share of a card and catches up by the end, so the columns drift
+// past each other at slightly different speeds
+const COLUMN_LAG = .38
 const DOTS = [[9,18,6],[88,9,3],[92,41,8],[14,58,3],[84,77,5],[22,91,9],[49,7,2],[6,79,2],[96,91,3]]
 const clamp = gsap.utils.clamp(0, 1)
 
@@ -74,7 +78,7 @@ function Portrait({ artist, onOpen }: { artist: LabelArtist; onOpen: (artist: La
   }, { scope: buttonRef })
 
   const image = artist?.image && !broken.has(artist.id)
-  const imageSizes = artist.editorial ? "(max-width: 699px) 80vw, 45vw" : "(max-width: 699px) 44vw, 16vw"
+  const imageSizes = artist.editorial ? "(max-width: 699px) 80vw, 45vw" : "(max-width: 699px) 44vw, (max-width: 1099px) 20vw, 14vw"
   return <button ref={buttonRef} className={styles.portrait} data-editorial={artist?.editorial || false} data-artist-portrait={artist.name}
     aria-haspopup="dialog" aria-label={`Explore ${artist.name}`}
     onClick={event => onOpen(artist, event.currentTarget)}>
@@ -284,24 +288,26 @@ export default function CollectingDotsArtists() {
     const viewport = galleryViewportRef.current, track = trackRef.current
     if (!section || !stage || !panel || !heading || !period || !connector || !index || !identity || !portrait || !viewport || !track) return
     const header = document.querySelector<HTMLElement>("[data-story-header]")
-    const geometry = { width: 1, height: 1, range: 1, intro: 1, travel: 0, fullTravel: 0, step: 1, rows: 1, cardWidth: 1, contentWidth: 1, top: 0, startX: 0, startY: 0, targetX: 0, targetY: 0, targetSize: 10, gutter: 24, headerHeight: 80 }
+    const geometry = { width: 1, height: 1, range: 1, intro: 1, travel: 0, fullTravel: 0, columns: 1, lag: 0, view: 1, top: 0, startX: 0, startY: 0, targetX: 0, targetY: 0, targetSize: 10, headerHeight: 80 }
     let disposed = false, frame = 0, reduced = false
-    let cards: HTMLElement[] = [], offsets: number[] = []
+    let cards: HTMLElement[] = [], tops: number[] = [], heights: number[] = [], lagged: ((value: number) => void)[] = []
     let renderCurrent: () => void = () => undefined
     const measure = () => {
       geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
-      geometry.gutter = Number.parseFloat(getComputedStyle(panel).paddingLeft) || 24
       geometry.headerHeight = header?.offsetHeight || 80
       cards = Array.from(track.querySelectorAll<HTMLElement>("[data-artist-card]"))
-      const grid = getComputedStyle(track), gap = Number.parseFloat(grid.columnGap) || 0
-      geometry.rows = 2
-      geometry.cardWidth = cards[0]?.offsetWidth || geometry.cardWidth
-      geometry.step = geometry.cardWidth + gap
-      geometry.contentWidth = viewport.clientWidth - geometry.gutter * 2
-      offsets = cards.map(card => card.offsetLeft - geometry.gutter)
-      geometry.travel = Math.max(0, track.scrollWidth - viewport.clientWidth)
+      const grid = getComputedStyle(track)
+      geometry.columns = Math.max(1, grid.gridTemplateColumns.split(" ").filter(Boolean).length)
+      const rowGap = Number.parseFloat(grid.rowGap) || 0
+      const cardHeight = cards[0]?.offsetHeight || 1
+      geometry.lag = cardHeight * COLUMN_LAG
+      tops = cards.map(card => card.offsetTop); heights = cards.map(card => card.offsetHeight)
+      geometry.view = viewport.clientHeight
+      const padding = Number.parseFloat(grid.paddingTop) + Number.parseFloat(grid.paddingBottom) || 0
+      geometry.travel = Math.max(0, track.scrollHeight + geometry.lag - geometry.view)
       // Keep the document's scroll budget stable while filtering the roster.
-      geometry.fullTravel = Math.max(0, Math.ceil(artists.length / geometry.rows) * geometry.step - gap - geometry.contentWidth)
+      const rows = Math.ceil(artists.length / geometry.columns)
+      geometry.fullTravel = Math.max(0, rows * (cardHeight + rowGap) - rowGap + padding + geometry.lag - geometry.view)
       geometry.intro = geometry.height * .9
       geometry.range = geometry.intro + geometry.fullTravel * ARTIST_SCROLL_RATIO + geometry.height * .2
       section.style.height = reduced ? "auto" : `${geometry.height + geometry.range}px`
@@ -309,20 +315,26 @@ export default function CollectingDotsArtists() {
       const ruler = document.querySelector<HTMLElement>("#releases [data-release-ruler]")
       const releaseStage = ruler?.closest("section")?.firstElementChild
       const rulerBounds = ruler?.getBoundingClientRect(), releaseBounds = releaseStage?.getBoundingClientRect()
-      geometry.startX = rulerBounds && releaseBounds ? rulerBounds.right - releaseBounds.left : geometry.width - geometry.gutter
+      geometry.startX = rulerBounds && releaseBounds ? rulerBounds.right - releaseBounds.left : geometry.width - geometry.width * .04
       geometry.startY = rulerBounds && releaseBounds ? rulerBounds.top - releaseBounds.top + rulerBounds.height / 2 : geometry.height * .94
       const dot = period.getBoundingClientRect(), bounds = stage.getBoundingClientRect()
       geometry.targetX = dot.left - bounds.left + dot.width / 2 - Number(gsap.getProperty(heading, "x"))
       geometry.targetY = dot.top - bounds.top + dot.height / 2 - Number(gsap.getProperty(panel, "y"))
       geometry.targetSize = dot.width
+      // Every other column drifts: its cards get their own setter
+      lagged = cards.map((card, index) => index % geometry.columns % 2 ? gsap.quickSetter(card, "y", "px") as (value: number) => void : () => undefined)
+      cards.forEach((card, index) => { if (!(index % geometry.columns % 2)) gsap.set(card, { y: 0 }) })
     }
-    const updateRange = (travelled: number) => {
-      let first = cards.findIndex((_, position) => offsets[position] + geometry.cardWidth > travelled + 1)
-      if (first < 0) first = 0
-      let last = first
-      for (let position = first; position < cards.length; position++) {
-        if (offsets[position] < travelled + geometry.contentWidth - 1) last = position
+    // The artists between the top and bottom edges of the window, for the counter and the arrows
+    const updateRange = (travelled: number, progress: number) => {
+      const shift = (index: number) => index % geometry.columns % 2 ? geometry.lag * (1 - progress) : 0
+      const visible = (index: number) => {
+        const top = tops[index] + shift(index) - travelled
+        return top + heights[index] * .5 > 0 && top + heights[index] * .5 < geometry.view
       }
+      let first = cards.findIndex((_, index) => visible(index)), last = first
+      if (first < 0) first = last = 0
+      for (let index = first; index < cards.length; index++) if (visible(index)) last = index
       const next = { start: first, end: cards.length ? last + 1 : 0, atStart: travelled <= 1, atEnd: travelled >= geometry.travel - 1 }
       setRange(previous => previous.start === next.start && previous.end === next.end && previous.atStart === next.atStart && previous.atEnd === next.atEnd ? previous : next)
       stage.style.setProperty("--artist-travel", String(geometry.travel ? travelled / geometry.travel : 0))
@@ -334,23 +346,22 @@ export default function CollectingDotsArtists() {
       if (reduced) {
         gsap.set(panel, { clipPath: "none" })
         gsap.set(connector, { opacity: 0 })
-        const update = () => updateRange(viewport.scrollLeft)
-        renderCurrent = update
-        viewport.addEventListener("scroll", update, { passive: true })
-        moveGallery.current = direction => viewport.scrollBy({ left: direction * geometry.contentWidth, behavior: "instant" })
+        gsap.set(cards, { y: 0 })
+        renderCurrent = () => undefined
+        moveGallery.current = direction => window.scrollBy({ top: direction * geometry.height * .7, behavior: "instant" })
         ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.headerHeight / 2}`, end: () => `bottom top+=${geometry.headerHeight / 2}`,
           onToggle: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },
           onRefresh: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },
         })
-        update()
-        return () => viewport.removeEventListener("scroll", update)
+        setRange({ start: 0, end: cards.length, atStart: true, atEnd: true })
+        return
       }
       const clock = { progress: 0 }
       gsap.set(panel, { clipPath: "none", y: geometry.height })
       gsap.set([heading, index, identity, portrait], { opacity: 0 })
       gsap.set([heading, index], { x: 0 })
       gsap.set(portrait, { x: 0, y: 0, rotation: 0, scale: 1 })
-      gsap.set(track, { x: 0 })
+      gsap.set(track, { y: 0, x: 0 })
       gsap.set(connector, { x: 0, y: 0, opacity: 0, scale: 1 })
       gsap.set(period, { opacity: 0 })
       const panelY = gsap.quickSetter(panel, "y", "px")
@@ -358,14 +369,15 @@ export default function CollectingDotsArtists() {
       const indexX = gsap.quickSetter(index, "x", "px"), indexOpacity = gsap.quickSetter(index, "opacity")
       const identityOpacity = gsap.quickSetter(identity, "opacity")
       const portraitY = gsap.quickSetter(portrait, "y", "px"), portraitOpacity = gsap.quickSetter(portrait, "opacity")
-      const trackX = gsap.quickSetter(track, "x", "px")
+      const trackY = gsap.quickSetter(track, "y", "px")
       const dotX = gsap.quickSetter(connector, "x", "px"), dotY = gsap.quickSetter(connector, "y", "px"), dotOpacity = gsap.quickSetter(connector, "opacity")
       const dotScaleX = gsap.quickSetter(connector, "scaleX"), dotScaleY = gsap.quickSetter(connector, "scaleY")
       const periodOpacity = gsap.quickSetter(period, "opacity")
-      const travelAt = () => clamp((clock.progress * geometry.range - geometry.intro) / (geometry.fullTravel * ARTIST_SCROLL_RATIO || 1)) * geometry.travel
+      const travelProgress = () => clamp((clock.progress * geometry.range - geometry.intro) / (geometry.fullTravel * ARTIST_SCROLL_RATIO || 1))
+      const travelAt = () => travelProgress() * geometry.travel
       const goTo = (offset: number) => {
-        const travelProgress = geometry.travel ? clamp(offset / geometry.travel) : 0
-        window.scrollTo({ top: geometry.top + geometry.intro + travelProgress * geometry.fullTravel * ARTIST_SCROLL_RATIO, behavior: "instant" })
+        const progress = geometry.travel ? clamp(offset / geometry.travel) : 0
+        window.scrollTo({ top: geometry.top + geometry.intro + progress * geometry.fullTravel * ARTIST_SCROLL_RATIO, behavior: "instant" })
       }
       const render = () => {
         const reveal = clamp(clock.progress * geometry.range / geometry.intro)
@@ -375,10 +387,14 @@ export default function CollectingDotsArtists() {
         const indexProgress = clamp((reveal - .12) / .5)
         indexX(-24 * (1 - indexProgress)); indexOpacity(indexProgress)
         identityOpacity(clamp((reveal - .35) / .55))
+        // The portraits rise a little further than the panel as it arrives
         const portraitProgress = clamp((reveal - .12) / .85)
-        portraitY(30 * (1 - portraitProgress)); portraitOpacity(clamp(reveal / .45))
-        const travelled = travelAt()
-        trackX(-travelled); updateRange(travelled)
+        portraitY(60 * (1 - portraitProgress)); portraitOpacity(clamp(reveal / .45))
+        const progress = travelProgress(), travelled = progress * geometry.travel
+        trackY(-travelled)
+        const lag = geometry.lag * (1 - progress)
+        lagged.forEach(set => set(lag))
+        updateRange(travelled, progress)
         const t = reveal, inverse = 1 - t
         dotX(inverse ** 3 * geometry.startX + 3 * inverse ** 2 * t * (geometry.startX * .9 + geometry.targetX * .1) + 3 * inverse * t ** 2 * (geometry.targetX + geometry.width * .12) + t ** 3 * geometry.targetX)
         dotY(inverse ** 3 * geometry.startY + 3 * inverse ** 2 * t * geometry.height * .4 + (3 * inverse * t ** 2 + t ** 3) * geometry.targetY)
@@ -401,20 +417,18 @@ export default function CollectingDotsArtists() {
         onToggle: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },
         onRefresh: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },
       })
+      // Keyboard focus brings the artist's row into the window
       const focus = (event: FocusEvent) => {
         if (!(event.target instanceof HTMLElement) || !event.target.matches(":focus-visible")) return
         const card = event.target.closest<HTMLElement>("[data-artist-card]")
         const position = card ? cards.indexOf(card) : -1, travelled = travelAt()
-        if (clock.progress * geometry.range < geometry.intro) { goTo(position >= 0 ? offsets[position] : 0); return }
-        if (position >= 0 && (offsets[position] < travelled - 1 || offsets[position] + geometry.cardWidth > travelled + geometry.contentWidth + 1)) {
-          goTo(offsets[position])
+        if (clock.progress * geometry.range < geometry.intro) { goTo(position >= 0 ? tops[position] - geometry.view * .25 : 0); return }
+        if (position >= 0 && (tops[position] < travelled || tops[position] + heights[position] > travelled + geometry.view)) {
+          goTo(tops[position] - geometry.view * .25)
         }
       }
       panel.addEventListener("focusin", focus)
-      moveGallery.current = direction => {
-        const columns = Math.max(1, Math.floor((geometry.contentWidth + geometry.step - geometry.cardWidth) / geometry.step))
-        goTo(travelAt() + direction * columns * geometry.step)
-      }
+      moveGallery.current = direction => goTo(travelAt() + direction * geometry.view * .8)
       animation.progress(trigger.progress); render()
       return () => panel.removeEventListener("focusin", focus)
     })
@@ -435,7 +449,7 @@ export default function CollectingDotsArtists() {
 
   return <>
     <section id="artists" ref={sectionRef} className={styles.section} aria-labelledby="cd-artists-title" aria-describedby="cd-artists-instructions" aria-busy={loading}>
-      <p className={styles.srOnly} id="cd-artists-instructions">Scroll down to move horizontally through the artists. Use the arrow buttons or search to reach an artist directly. Select a portrait for details.</p>
+      <p className={styles.srOnly} id="cd-artists-instructions">Scroll down to move through the artists. Use the arrow buttons or search to reach an artist directly. Select a portrait for details.</p>
       <div className={styles.stage} ref={stageRef} data-artist-stage>
         <div className={styles.panel} ref={panelRef} data-artist-panel>
           <GalleryAtmosphere />
@@ -456,7 +470,7 @@ export default function CollectingDotsArtists() {
           <div className={styles.footer} ref={identityRef}>
             <p className={styles.collectionCount}>{artists.length} artists<span>One collection.</span></p>
             <div className={styles.railProgress} aria-hidden="true"><span /></div>
-            <div className={styles.pagination}><p role="status">{filtered.length ? `${String(range.start + 1).padStart(2, "0")}—${String(Math.min(filtered.length, range.end)).padStart(2, "0")} / ${String(filtered.length).padStart(2, "0")}` : "00 / 00"}</p><div><button disabled={range.atStart} onClick={() => moveGallery.current(-1)} aria-label="Previous artists"><ArrowLeft size={19} /></button><button disabled={range.atEnd || !filtered.length} onClick={() => moveGallery.current(1)} aria-label="More artists"><ArrowRight size={19} /></button></div></div>
+            <div className={styles.pagination}><p role="status">{filtered.length ? `${String(range.start + 1).padStart(2, "0")}—${String(Math.min(filtered.length, range.end)).padStart(2, "0")} / ${String(filtered.length).padStart(2, "0")}` : "00 / 00"}</p><div><button disabled={range.atStart} onClick={() => moveGallery.current(-1)} aria-label="Previous artists"><ArrowUp size={19} /></button><button disabled={range.atEnd || !filtered.length} onClick={() => moveGallery.current(1)} aria-label="More artists"><ArrowDown size={19} /></button></div></div>
           </div>
         </div>
         <span ref={connectorRef} className={styles.connector} aria-hidden="true" />
