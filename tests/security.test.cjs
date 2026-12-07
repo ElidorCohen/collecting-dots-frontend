@@ -13,7 +13,7 @@ function load(relative) {
 process.env.DEMO_UPLOAD_SECRET = "test-secret"
 const { issueUploadToken, readUploadToken } = load("lib/upload-token.ts")
 const { allowedOrigin } = load("lib/cors.ts")
-const { getDemoSubmissionConfirmation } = load("lib/services/email-templates.ts")
+const { getDemoForTeam } = load("lib/services/email-templates.ts")
 
 test("upload tokens prove the path and demo id, and reject tampering or expiry", () => {
   const token = issueUploadToken("/demos/submitted/A - B - abc123.mp3", "A - B - abc123", 1000)
@@ -31,10 +31,11 @@ test("only the label's own https sites and local development pass the CORS check
   for (const origin of ["https://collectingdots.com.evil.net", "https://evilcollectingdots.com", "https://evil.net/?collectingdots.com", "http://collectingdots.com", "null", null]) assert.equal(allowedOrigin(origin), null)
 })
 
-test("the confirmation email shows visitor text as text and keeps the subject on one line", () => {
-  const { subject, htmlBody, textBody } = getDemoSubmissionConfirmation("Label", "<a href='https://phish'>Click</a>", "Song\r\nBcc: everyone@example.com", "id")
-  assert.ok(!htmlBody.includes("<a href"))
+test("the demo email shows visitor text as text and keeps the subject on one line", () => {
+  const { subject, htmlBody, textBody } = getDemoForTeam({ artist_name: "<a href='https://phish'>Click</a>", full_name: "Name", email: "a@example.com", instagram_username: "x",
+    tracks: [{ title: "Song\r\nBcc: everyone@example.com", link: null, dropbox_path: "/demos/submitted/a.wav" }] })
+  assert.ok(!htmlBody.includes("<a href='https://phish'"))
   assert.ok(htmlBody.includes("&lt;a href=&#39;https://phish&#39;&gt;Click&lt;/a&gt;"))
   assert.ok(!/[\r\n]/.test(subject))
-  assert.ok(textBody.includes("Song  Bcc: everyone@example.com") || textBody.includes("Song Bcc: everyone@example.com"))
+  assert.ok(textBody.includes("Song Bcc: everyone@example.com"))
 })

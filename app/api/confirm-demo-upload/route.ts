@@ -91,43 +91,33 @@ export async function POST(request: NextRequest) {
         // so one upload can never be confirmed (or mailed about) twice.
         await dropboxService.saveMetadata(claim.path, metadata);
 
-        // Step 5: Once the whole submission is in, mail it to the team (Reply answers the artist)
-        // and send the artist their confirmation. Neither failure undoes the upload.
-        let emailSent = false;
+        // Step 5: Once the whole submission is in, place it in the demos inbox as a message from
+        // the artist (Reply answers them) and list it on the dashboard. Neither undoes the upload.
         if (!suppressEmail) {
+            const tracks = [...(await earlierTracks(body.earlier_tracks, claim.path, dropboxService)), { title: trackTitle, path: claim.path }];
+            let delivered = false;
             try {
-                const emailService = new EmailService();
-                const tracks = [...(await earlierTracks(body.earlier_tracks, claim.path, dropboxService)), { title: trackTitle, path: claim.path }];
                 const links = await Promise.all(tracks.map(track => dropboxService.getSharedLink(track.path)));
-                const delivered = await emailService.sendDemoToTeam({
+                delivered = await new EmailService().sendDemoToTeam({
                     ...metadata,
                     tracks: tracks.map((track, index) => ({ title: track.title, link: links[index], dropbox_path: track.path })),
                 });
-                if (!delivered) console.error(`Demo ${claim.demoId} was saved to Dropbox but did not reach the team's inbox`);
-                await recordDemoSubmission({
-                    id: claim.demoId,
-                    submitted_at: new Date().toISOString(),
-                    artist_name: artistName,
-                    full_name: fullName,
-                    email,
-                    tracks: tracks.map(track => track.title),
-                    delivered,
-                }).catch(error => console.error('Could not record the submission for the dashboard:', error));
-                emailSent = await emailService.sendDemoSubmissionConfirmation(email, artistName, trackTitle, claim.demoId);
             } catch (emailErr) {
                 console.error('Email error:', emailErr);
             }
+            if (!delivered) console.error(`Demo ${claim.demoId} was saved to Dropbox but did not reach the demos inbox`);
+            await recordDemoSubmission({
+                id: claim.demoId,
+                submitted_at: new Date().toISOString(),
+                artist_name: artistName,
+                full_name: fullName,
+                email,
+                tracks: tracks.map(track => track.title),
+                delivered,
+            }).catch(error => console.error('Could not record the submission for the dashboard:', error));
         }
 
-        return reply(request, {
-            message: 'Demo submission confirmed successfully',
-            demo_id: claim.demoId,
-            email_status: {
-                confirmation_sent: emailSent,
-                email_error: suppressEmail || emailSent ? null : 'Failed to send confirmation email',
-                skipped: suppressEmail,
-            },
-        }, 201);
+        return reply(request, { message: 'Demo submission confirmed successfully', demo_id: claim.demoId }, 201);
     } catch (error) {
         console.error('Error confirming demo upload:', error);
         return reply(request, { error: DEMO_UPLOAD_FAILED_MESSAGE }, 500);

@@ -1,4 +1,4 @@
-// Issues the Gmail token the site uses to send and deliver demos as demos@collectingdots.com.
+// Issues the Gmail token the site uses to place new demos in the demos@collectingdots.com inbox.
 //
 //   node scripts/gmail-token.mjs <client-id> <client-secret>
 //
@@ -10,7 +10,7 @@ import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
 const ACCOUNT = 'demos@collectingdots.com';
-const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/gmail.insert'];
+const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.insert'];
 const [clientId, clientSecret] = process.argv.slice(2);
 if (!clientId || !clientSecret) {
   console.error('Usage: node scripts/gmail-token.mjs <client-id> <client-secret>');

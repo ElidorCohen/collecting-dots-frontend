@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { getDemoSubmissionConfirmation, getDemoForTeam, type TeamDemo } from './email-templates';
+import { getDemoForTeam, type TeamDemo } from './email-templates';
 
 // Header values must stay on one line, or a visitor could add headers such as Bcc
 const oneLine = (value: string) => value.replace(/[\r\n\u0000-\u001f\u007f]+/g, ' ').trim();
@@ -99,57 +99,6 @@ export class EmailService {
       console.error('Gmail request failed:', response.status, await response.json().catch(() => null));
     }
     return response.status;
-  }
-
-  /**
-   * Send email via Gmail API
-   */
-  private async sendEmailViaGmailAPI(
-    to: string,
-    subject: string,
-    htmlBody: string,
-    textBody: string
-  ): Promise<boolean> {
-    try {
-      const recipient = oneLine(to);
-      if (!isAddress(recipient)) throw new Error('Invalid recipient address');
-      const headers: Record<string, string> = {
-        To: recipient,
-        From: mailbox(this.labelName, this.senderEmail),
-        Subject: encodeWord(subject),
-      };
-      const status = await this.postRawMessage(
-        'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
-        buildMessage(headers, textBody, htmlBody)
-      );
-      return status >= 200 && status < 300;
-    } catch (error) {
-      console.error('Error sending email:', error);
-      return false;
-    }
-  }
-
-  /**
-   * Send demo submission confirmation email to artist
-   */
-  public async sendDemoSubmissionConfirmation(
-    artistEmail: string,
-    artistName: string,
-    trackTitle: string,
-    demoId: string
-  ): Promise<boolean> {
-    try {
-      const { subject, htmlBody, textBody } = getDemoSubmissionConfirmation(
-        this.labelName,
-        artistName,
-        trackTitle,
-        demoId
-      );
-      return await this.sendEmailViaGmailAPI(artistEmail, subject, htmlBody, textBody);
-    } catch (error) {
-      console.error('Failed to send demo submission confirmation:', error);
-      return false;
-    }
   }
 
   /**
