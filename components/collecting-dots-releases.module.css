@@ -40,6 +40,25 @@
 .metaArtist { margin: 0 0 6px; font-size: clamp(16px, 1.25vw, 20px); line-height: 1.2; letter-spacing: -.02em; }
 .metaDetails { margin: 0 0 22px; color: #9fa296; font: 11px/1.4 var(--font-label), sans-serif; }
 .meta .audioProgress { background: transparent; }
+/* The last stop: a card the size of a cover that opens the whole catalogue. Paper instead of artwork, with
+   more covers from the catalogue fading underneath, like a crate waiting to be flipped through. */
+.crateCard { container-type: size; padding: 0; border: 0; text-align: left; color: var(--ink); background: var(--paper); cursor: pointer; }
+.crateMosaic { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); opacity: .09; filter: grayscale(1) blur(1.5px); mix-blend-mode: multiply; transition: opacity .5s; }
+.crateMosaic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.crateText { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(18px, 7%, 32px); }
+.crateKicker { font: 11px/1.3 var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .03em; }
+.crateKicker::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 10px; border-radius: 50%; background: var(--orange); vertical-align: 1px; }
+.crateTitle { font: 400 clamp(26px, 14cqmin, 72px)/.86 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; text-transform: uppercase; }
+.crateTitle i { display: inline-block; width: .14em; height: .14em; margin-left: .02em; border-radius: 50%; background: var(--orange); color: transparent; overflow: hidden; vertical-align: .005em; }
+.crateCount { display: flex; align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px solid #11131033; font: 12px/1 var(--font-label), sans-serif; text-transform: uppercase; }
+.crateCount svg { transition: transform .25s; }
+@media (hover: hover) and (pointer: fine) {
+.crateCard:hover .crateMosaic { opacity: .2; filter: grayscale(1); }
+.crateCard:hover .crateCount svg { transform: translate(3px, -3px); color: var(--orange); } }
+.cardRow .rowTitle { color: var(--orange); }
+.catalogueOpen { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--paper); color: var(--ink); font: 12px/1 var(--font-label), sans-serif; text-transform: uppercase; }
+@media (hover: hover) and (pointer: fine) {
+.catalogueOpen:hover { background: var(--orange); color: var(--paper); } }
 .stillList { display: none; }
 .record { flex: 0 0 auto; width: min(33vw, 41svh, 440px); min-width: 0; }
 .artwork { position: relative; display: block; aspect-ratio: 1; width: 100%; background: #282b24; overflow: clip; }
@@ -111,6 +130,7 @@
   .metaDetails { grid-column: 2; grid-row: 2 / 4; align-self: end; margin: 0; text-align: right; }
   .meta .recordActions, .meta .audioProgress { grid-column: 1 / -1; }
   .meta .recordActions { margin-top: 10px; }
+  .meta .catalogueOpen { grid-column: 1 / -1; justify-self: start; margin-top: 12px; }
   .catalogue { padding-right: 24px; padding-left: 24px; }
   .catalogueGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; }
   .footer { gap: 16px; flex-wrap: wrap; }

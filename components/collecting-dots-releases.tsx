@@ -57,6 +57,10 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
   const [catalogueOpen, setCatalogueOpen] = useState(false)
   const [query, setQuery] = useState("")
   const selected = selectFeaturedReleases(releases)
+  // After the featured records the carousel ends on a card that opens the whole catalogue
+  const withCard = selected.length > 0 && releases.length > 0
+  const stops = selected.length + (withCard ? 1 : 0)
+  const crate = releases.filter(release => !selected.includes(release)).slice(0, 9)
   const search = query.trim().toLocaleLowerCase()
   const catalogue = releases.filter(release => `${release.title} ${release.artist} ${release.albumTitle}`.toLocaleLowerCase().includes(search))
 
@@ -368,11 +372,30 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
                 <span className={styles.rowNumber}>{pad(index + 1)}</span>
                 <span className={styles.rowText}><span className={styles.rowTitle}>{release.title}</span><span className={styles.rowArtist}>{release.artist}</span></span>
               </button>
-            </li>)}</ol>
+            </li>)}{withCard && <li className={`${styles.row} ${styles.cardRow}`} data-release-row data-active={active === selected.length}>
+              <button onClick={() => active === selected.length ? openCatalogue() : moveTo.current(selected.length)} aria-label={`View all ${releases.length} releases`}>
+                <span className={styles.rowNumber}>{pad(selected.length + 1)}</span>
+                <span className={styles.rowText}><span className={styles.rowTitle}>View all releases</span><span className={styles.rowArtist}>{releases.length} tracks · The catalogue</span></span>
+              </button>
+            </li>}</ol>
             <div className={styles.covers}>{selected.map((release, index) => <a key={release.id} className={styles.cover} data-release-cover data-active={index === active} href={release.url} target="_blank" rel="noopener noreferrer" tabIndex={index === active ? 0 : -1} aria-hidden={index !== active} aria-label={`Listen to ${release.title} by ${release.artist} on Spotify`}>
               <img src={release.artwork} srcSet={release.artworkSet || undefined} sizes="(max-width: 899px) 70vw, 34vw" width="640" height="640" alt="" loading={index < 3 ? "eager" : "lazy"} decoding="async" />
               <span className={styles.artworkLink} aria-hidden="true"><ArrowUpRight size={18} /></span>
-            </a>)}</div>
+            </a>)}{withCard && <button className={`${styles.cover} ${styles.crateCard}`} data-release-cover data-active={active === selected.length} onClick={openCatalogue} tabIndex={active === selected.length ? 0 : -1} aria-hidden={active !== selected.length} aria-label={`View all ${releases.length} releases`}>
+              <span className={styles.crateMosaic} aria-hidden="true">{crate.map(release => <img key={release.id} src={release.artwork} alt="" loading="lazy" decoding="async" />)}</span>
+              <span className={styles.crateText}>
+                <span className={styles.crateKicker}>Collecting Dots Records</span>
+                <span className={styles.crateTitle}>View all<br />releases<i>.</i></span>
+                <span className={styles.crateCount}>{releases.length} tracks<ArrowUpRight size={18} /></span>
+              </span>
+            </button>}</div>
+            {withCard && active === selected.length && <div className={styles.meta} key="catalogue" aria-live="polite">
+              <p className={styles.metaNumber}>{pad(releases.length)}<span>tracks</span></p>
+              <h3 className={styles.metaTitle}>The catalogue</h3>
+              <p className={styles.metaArtist}>Every Collecting Dots release</p>
+              <p className={styles.metaDetails}>Newest first · searchable</p>
+              <button className={styles.catalogueOpen} onClick={openCatalogue}>View all releases<ArrowUpRight size={16} /></button>
+            </div>}
             {selected[active] && (() => {
               const release = selected[active]
               return <div className={styles.meta} key={release.id} aria-live="polite">
@@ -396,10 +419,10 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
           {/* Without motion the records are a simple list */}
           <div className={styles.stillList}>{selected.map(release => record(release))}</div>
           <footer className={styles.footer}>
-            <span className={styles.position}>{String(selected.length ? active + 1 : 0).padStart(2, "0")}<span> / {String(selected.length).padStart(2, "0")}</span></span>
+            <span className={styles.position}>{String(stops ? active + 1 : 0).padStart(2, "0")}<span> / {String(stops).padStart(2, "0")}</span></span>
             <div className={styles.ruler} data-release-ruler aria-hidden="true"><span /></div>
             <button className={styles.catalogueButton} disabled={!releases.length} onClick={openCatalogue}>View all releases <span>({releases.length})</span><ArrowUpRight size={16} /></button>
-            <div className={styles.arrows}><button disabled={!selected.length || active === 0} onClick={() => moveTo.current(active - 1)} aria-label="Previous release"><ArrowUp size={20} /></button><button disabled={!selected.length || active === selected.length - 1} onClick={() => moveTo.current(active + 1)} aria-label="Next release"><ArrowDown size={20} /></button></div>
+            <div className={styles.arrows}><button disabled={!selected.length || active === 0} onClick={() => moveTo.current(active - 1)} aria-label="Previous release"><ArrowUp size={20} /></button><button disabled={!stops || active === stops - 1} onClick={() => moveTo.current(active + 1)} aria-label="Next release"><ArrowDown size={20} /></button></div>
             <a className={styles.nextChapter} href="#artists">Artists <ArrowRight size={16} /></a>
           </footer>
           <p className={styles.notice} role="status">{notice || (copied ? "Release link copied." : "")}</p>
