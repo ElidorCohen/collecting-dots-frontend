@@ -74,7 +74,7 @@ function Portrait({ artist, onOpen }: { artist: LabelArtist; onOpen: (artist: La
   }, { scope: buttonRef })
 
   const image = artist?.image && !broken.has(artist.id)
-  const imageSizes = artist.editorial ? "(max-width: 699px) 80vw, 45vw" : "(max-width: 699px) 44vw, 24vw"
+  const imageSizes = artist.editorial ? "(max-width: 699px) 80vw, 45vw" : "(max-width: 699px) 44vw, 16vw"
   return <button ref={buttonRef} className={styles.portrait} data-editorial={artist?.editorial || false} data-artist-portrait={artist.name}
     aria-haspopup="dialog" aria-label={`Explore ${artist.name}`}
     onClick={event => onOpen(artist, event.currentTarget)}>
@@ -294,7 +294,7 @@ export default function CollectingDotsArtists() {
       geometry.headerHeight = header?.offsetHeight || 80
       cards = Array.from(track.querySelectorAll<HTMLElement>("[data-artist-card]"))
       const grid = getComputedStyle(track), gap = Number.parseFloat(grid.columnGap) || 0
-      geometry.rows = window.matchMedia("(max-width: 699px)").matches ? 2 : 1
+      geometry.rows = 2
       geometry.cardWidth = cards[0]?.offsetWidth || geometry.cardWidth
       geometry.step = geometry.cardWidth + gap
       geometry.contentWidth = viewport.clientWidth - geometry.gutter * 2
