@@ -394,6 +394,20 @@ export class DropboxService {
     }
   }
 
+  /** The file's size in bytes. */
+  async fileSize(path: string): Promise<number> {
+    const response = await this.dbx.filesGetMetadata({ path });
+    return response.result['.tag'] === 'file' ? response.result.size : 0;
+  }
+
+  /** The file's contents. */
+  async downloadFile(path: string): Promise<Buffer> {
+    const { result } = await this.dbx.filesGetTemporaryLink({ path });
+    const response = await fetch(result.link);
+    if (!response.ok) throw new Error(`Dropbox download failed (${response.status})`);
+    return Buffer.from(await response.arrayBuffer());
+  }
+
   /**
    * A lasting link to the file's Dropbox page, where it plays in the browser and can be downloaded.
    * Reuses the file's existing link. Returns null if Dropbox will not give one.

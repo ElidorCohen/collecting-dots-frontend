@@ -1,12 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { DropboxService, DemoMetadata } from '@/lib/services/dropbox';
-import { EmailService } from '@/lib/services/email';
+import { EmailService, type Attachment } from '@/lib/services/email';
 import { getDemoSubmissionEnabled, recordDemoSubmission } from '@/lib/redis';
 import { DEMO_UPLOAD_FAILED_MESSAGE, DEMOS_CLOSED_MESSAGE, MAX_DEMO_FILES } from '@/lib/demo-submission';
 import { readUploadToken } from '@/lib/upload-token';
 import { withCors } from '@/lib/cors';
 
 const METHODS = 'POST, OPTIONS';
+
+// Downloading the tracks and placing them in the inbox can take a while
+export const maxDuration = 60;
+
+// Tracks are attached until the submission reaches this size; any further ones are linked.
+// Gmail holds messages up to 50 MB, and attachments grow by a third when encoded.
+const ATTACHMENT_BUDGET_BYTES = 30 * 1024 * 1024;
 const reply = (request: NextRequest, body: object, status: number) => withCors(NextResponse.json(body, { status }), request, METHODS);
 
 // One line of plain text: no control characters (so nothing can add mail headers), trimmed and capped.
@@ -97,11 +104,30 @@ export async function POST(request: NextRequest) {
             const tracks = [...(await earlierTracks(body.earlier_tracks, claim.path, dropboxService)), { title: trackTitle, path: claim.path }];
             let delivered = false;
             try {
-                const links = await Promise.all(tracks.map(track => dropboxService.getSharedLink(track.path)));
+                const attachments: Attachment[] = [];
+                const attached = new Set<string>();
+                let budget = ATTACHMENT_BUDGET_BYTES;
+                for (const track of tracks) {
+                    try {
+                        const size = await dropboxService.fileSize(track.path);
+                        if (size > budget) continue;
+                        const extension = track.path.toLowerCase().endsWith('.wav') ? 'wav' : 'mp3';
+                        attachments.push({
+                            filename: `${artistName} - ${track.title}.${extension}`,
+                            contentType: extension === 'wav' ? 'audio/wav' : 'audio/mpeg',
+                            data: await dropboxService.downloadFile(track.path),
+                        });
+                        attached.add(track.path);
+                        budget -= size;
+                    } catch (attachErr) {
+                        console.error(`Could not attach ${track.path}; linking it instead:`, attachErr);
+                    }
+                }
+                const links = await Promise.all(tracks.map(track => attached.has(track.path) ? null : dropboxService.getSharedLink(track.path)));
                 delivered = await new EmailService().sendDemoToTeam({
                     ...metadata,
-                    tracks: tracks.map((track, index) => ({ title: track.title, link: links[index], dropbox_path: track.path })),
-                });
+                    tracks: tracks.map((track, index) => ({ title: track.title, attached: attached.has(track.path), link: links[index], dropbox_path: track.path })),
+                }, attachments);
             } catch (emailErr) {
                 console.error('Email error:', emailErr);
             }

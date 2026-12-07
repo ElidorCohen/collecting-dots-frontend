@@ -84,14 +84,14 @@ test("team email names the artist, links every track and profile, and keeps visi
   const { getDemoForTeam } = load("lib/services/email-templates.ts")
   const demo = { artist_name: "DJ <b>Bold</b>", full_name: "Dana Levi", email: "dana@example.com", instagram_username: "@dana.levi",
     beatport: "beatport.com/artist/dana", facebook: "javascript:alert(1)", x_twitter: null,
-    tracks: [{ title: "First", link: "https://www.dropbox.com/s/abc/first.wav?dl=0", dropbox_path: "/demos/submitted/a.wav" },
-      { title: "Second", link: null, dropbox_path: "/demos/submitted/b.wav" }] }
+    tracks: [{ title: "First", attached: false, link: "https://www.dropbox.com/s/abc/first.wav?dl=0", dropbox_path: "/demos/submitted/a.wav" },
+      { title: "Second", attached: true, link: null, dropbox_path: "/demos/submitted/b.wav" }] }
   const { subject, htmlBody, textBody } = getDemoForTeam(demo)
   assert.equal(subject, "Demo: DJ <b>Bold</b> – 2 tracks")
   assert.equal(getDemoForTeam({ ...demo, tracks: demo.tracks.slice(0, 1) }).subject, "Demo: DJ <b>Bold</b> – First")
   assert.ok(htmlBody.includes("DJ &lt;b&gt;Bold&lt;/b&gt;")); assert.ok(!htmlBody.includes("<b>Bold"))
   assert.ok(htmlBody.includes('href="https://www.dropbox.com/s/abc/first.wav?dl=0"'))
-  assert.ok(htmlBody.includes("in Dropbox at /demos/submitted/b.wav"))
+  assert.ok(htmlBody.includes("<strong>Second</strong> — attached"))
   assert.ok(htmlBody.includes('href="https://instagram.com/dana.levi"'))
   assert.ok(htmlBody.includes('href="https://beatport.com/artist/dana"'))
   assert.ok(!htmlBody.includes('href="javascript')); assert.ok(textBody.includes("Facebook: javascript:alert(1)"))

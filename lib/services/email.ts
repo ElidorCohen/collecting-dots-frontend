@@ -9,9 +9,16 @@ const encodeWord = (value: string) => `=?UTF-8?B?${Buffer.from(oneLine(value)).t
 const mailbox = (name: string, address: string) => `${encodeWord(name)} <${address}>`;
 const base64Lines = (text: string) => Buffer.from(text).toString('base64').replace(/.{76}/g, '$&\r\n');
 
-function buildMessage(headers: Record<string, string>, textBody: string, htmlBody: string): string {
-  // A random boundary, so nothing a visitor types can end a part early
+export type Attachment = { filename: string; contentType: string; data: Buffer };
+
+// A file name header that survives any language and can't break the header line
+const attachmentName = (filename: string) =>
+  `attachment; filename="${oneLine(filename).replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(oneLine(filename))}`;
+
+function buildMessage(headers: Record<string, string>, textBody: string, htmlBody: string, attachments: Attachment[] = []): string {
+  // Random boundaries, so nothing a visitor types can end a part early
   const boundary = `cd-${randomBytes(12).toString('hex')}`;
+  const mixed = `cd-${randomBytes(12).toString('hex')}`;
   const part = (type: string, body: string) => [
     `--${boundary}`,
     `Content-Type: ${type}; charset="UTF-8"`,
@@ -19,14 +26,32 @@ function buildMessage(headers: Record<string, string>, textBody: string, htmlBod
     '',
     base64Lines(body),
   ];
-  return [
-    'MIME-Version: 1.0',
-    ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
+  const alternative = [
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
     '',
     ...part('text/plain', textBody),
     ...part('text/html', htmlBody),
     `--${boundary}--`,
+  ];
+  const body = attachments.length === 0 ? alternative : [
+    `Content-Type: multipart/mixed; boundary="${mixed}"`,
+    '',
+    `--${mixed}`,
+    ...alternative,
+    ...attachments.flatMap(file => [
+      `--${mixed}`,
+      `Content-Type: ${file.contentType}`,
+      `Content-Disposition: ${attachmentName(file.filename)}`,
+      'Content-Transfer-Encoding: base64',
+      '',
+      file.data.toString('base64').replace(/.{76}/g, '$&\r\n'),
+    ]),
+    `--${mixed}--`,
+  ];
+  return [
+    'MIME-Version: 1.0',
+    ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
+    ...body,
   ].join('\r\n');
 }
 
@@ -77,15 +102,20 @@ export class EmailService {
   }
 
   /**
-   * Post a raw message to Gmail, refreshing an expired token once. Returns the HTTP status.
+   * Upload a raw message into the mailbox with the given labels, refreshing an expired token once.
+   * Uses Gmail's upload endpoint, which takes messages with attachments of up to tens of MB.
    */
-  private async postRawMessage(url: string, raw: string, extra: object = {}): Promise<number> {
-    const encoded = Buffer.from(raw).toString('base64url');
-    const post = async (token: string) => fetch(url, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ raw: encoded, ...extra }),
-    });
+  private async insertRawMessage(raw: string, labelIds: string[]): Promise<number> {
+    const boundary = `cd-${randomBytes(12).toString('hex')}`;
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ labelIds })}\r\n--${boundary}\r\nContent-Type: message/rfc822\r\n\r\n`),
+      Buffer.from(raw),
+      Buffer.from(`\r\n--${boundary}--`),
+    ]);
+    const post = async (token: string) => fetch(
+      'https://gmail.googleapis.com/upload/gmail/v1/users/me/messages?uploadType=multipart&internalDateSource=dateHeader',
+      { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': `multipart/related; boundary=${boundary}` }, body }
+    );
 
     let response = await post(await this.getAccessToken());
     if (response.status === 401) {
@@ -93,8 +123,7 @@ export class EmailService {
       response = await post(await this.getAccessToken());
     }
     if (response.ok) {
-      const result = await response.json();
-      console.log('Gmail message delivered:', result.id);
+      console.log('Demo placed in the demos inbox:', (await response.json()).id);
     } else {
       console.error('Gmail request failed:', response.status, await response.json().catch(() => null));
     }
@@ -107,7 +136,7 @@ export class EmailService {
    * you sent yourself back to yourself, whatever its Reply-To says.) Placing it directly
    * also keeps the inbox's auto-reply from answering it. Needs the gmail.insert permission.
    */
-  public async sendDemoToTeam(demo: TeamDemo): Promise<boolean> {
+  public async sendDemoToTeam(demo: TeamDemo, attachments: Attachment[] = []): Promise<boolean> {
     try {
       const artistAddress = oneLine(demo.email);
       if (!isAddress(artistAddress)) throw new Error('Invalid artist address');
@@ -118,12 +147,8 @@ export class EmailService {
         Subject: encodeWord(subject),
         Date: new Date().toUTCString(),
         'Message-ID': `<demo-${randomBytes(12).toString('hex')}@collectingdots.com>`,
-      }, textBody, htmlBody);
-      const status = await this.postRawMessage(
-        'https://gmail.googleapis.com/gmail/v1/users/me/messages?internalDateSource=dateHeader',
-        message,
-        { labelIds: ['INBOX', 'UNREAD'] }
-      );
+      }, textBody, htmlBody, attachments);
+      const status = await this.insertRawMessage(message, ['INBOX', 'UNREAD']);
       return status >= 200 && status < 300;
     } catch (error) {
       console.error('Failed to deliver demo to the team:', error);

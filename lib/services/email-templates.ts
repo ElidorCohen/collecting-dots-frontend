@@ -12,7 +12,7 @@ export type TeamDemo = {
   beatport?: string | null;
   facebook?: string | null;
   x_twitter?: string | null;
-  tracks: Array<{ title: string; link: string | null; dropbox_path: string }>;
+  tracks: Array<{ title: string; attached: boolean; link: string | null; dropbox_path: string }>;
 };
 
 // Only real web addresses become links; anything else is shown as text
@@ -47,7 +47,7 @@ export function getDemoForTeam(demo: TeamDemo): { subject: string; htmlBody: str
     href ? `<a href="${escapeHtml(href)}" style="color:#111">${escapeHtml(text)}</a>` : escapeHtml(text);
   const trackItem = (track: TeamDemo['tracks'][number], index: number) =>
     `<li style="margin:6px 0"><strong>${escapeHtml(titles[index])}</strong> — ${
-      track.link ? link('Listen / download', track.link) : `in Dropbox at ${escapeHtml(track.dropbox_path)}`
+      track.attached ? 'attached' : track.link ? link('Listen / download', track.link) : `in Dropbox at ${escapeHtml(track.dropbox_path)}`
     }</li>`;
 
   const htmlBody = `
@@ -69,7 +69,7 @@ export function getDemoForTeam(demo: TeamDemo): { subject: string; htmlBody: str
   const textBody = [
     `New demo from the website: ${artist}`,
     '',
-    ...demo.tracks.map((track, index) => `• ${titles[index]}: ${track.link || `in Dropbox at ${track.dropbox_path}`}`),
+    ...demo.tracks.map((track, index) => `• ${titles[index]}: ${track.attached ? 'attached' : track.link || `in Dropbox at ${track.dropbox_path}`}`),
     '',
     `Name: ${plain(demo.full_name)}`,
     `Email: ${plain(demo.email)}`,
