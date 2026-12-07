@@ -238,3 +238,8 @@ html {
    sit above it; on wider screens it only covers the middle of those rows and needs no room. */
 :root { --dock-space: 0px; }
 @media (max-width: 699px) { :root { --dock-space: calc(52px + env(safe-area-inset-bottom)); } }
+
+/* One size for every chapter title (Releases, Artists, Events, Media Archive, Merch), so the chapters read as a set */
+:root { --chapter-title: clamp(64px, 7.8vw, 128px); }
+@media (max-height: 760px) and (min-width: 700px) { :root { --chapter-title: max(52px, min(7.8vw, 12svh)); } }
+@media (max-width: 699px) { :root { --chapter-title: clamp(46px, 14vw, 88px); } }

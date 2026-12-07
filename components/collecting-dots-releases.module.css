@@ -4,7 +4,7 @@
 .masthead { display: flex; align-items: end; justify-content: space-between; gap: 24px; padding: 0 var(--gutter); }
 .kicker { margin: 0 0 16px; font: 12px/1.3 var(--font-label), sans-serif; letter-spacing: .025em; text-transform: uppercase; }
 .kicker::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 10px; border-radius: 50%; background: var(--orange); vertical-align: 1px; }
-.masthead h2 { margin: 0; font: 400 clamp(64px, 7.8vw, 140px)/.82 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; }
+.masthead h2 { margin: 0; font: 400 var(--chapter-title)/.86 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; }
 .masthead h2 > span, .catalogueHeader h2 > span { color: var(--orange); }
 .spotify, .nextChapter { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font: 12px/1.4 var(--font-label), sans-serif; text-transform: uppercase; }
 .spotify { padding: 12px 0 4px; border-bottom: 1px solid #55574e; }
@@ -99,7 +99,6 @@
 @media (max-width: 899px) {
   .section { --gutter: 24px; }
   .panel { padding-top: 96px; padding-bottom: calc(24px + var(--dock-space)); gap: 24px; }
-  .masthead h2 { font-size: 15vw; }
   .spotify { font-size: 11px; }
   /* Phones and tablets: the covers carousel, with the current record's details under it */
   .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
@@ -138,7 +137,6 @@
 }
 @media (max-height: 700px) and (min-width: 900px) {
   .panel { padding-top: 86px; gap: 16px; padding-bottom: 16px; }
-  .masthead h2 { font-size: 11svh; }
   .reel { --row: 84px; }
   .metaNumber { margin-bottom: 14px; }
   .metaDetails { margin-bottom: 14px; }

@@ -157,8 +157,9 @@ export default function CollectingDotsMerchandise() {
     <div className={styles.stage} ref={stageRef} data-merch-stage>
       <div className={styles.papers} aria-hidden="true">{[0, 1, 2].map(index => <div data-merch-paper key={index} />)}</div>
       <div className={styles.heading}>
-        <p className={styles.kicker} data-merch-line>The collection / Merchandise</p>
-        <h2 id="cd-merch-title"><span data-merch-line>COLLECTING</span><span data-merch-line>DOTS <i>×</i> {product.brand.toUpperCase()}</span></h2>
+        <p className={styles.kicker} data-merch-line>The collection</p>
+        <h2 id="cd-merch-title" aria-label={`Merch: Collecting Dots × ${product.brand}`}><span data-merch-line>MERCH<span className={styles.titleDot} aria-hidden="true">.</span></span></h2>
+        <p className={styles.subtitle} data-merch-line>Collecting Dots <i>×</i> {product.brand}</p>
         <p className={styles.introduction} data-merch-line>Premium apparel and accessories<br />in collaboration with {product.brandName}.</p>
       </div>
       <div className={styles.selection}>

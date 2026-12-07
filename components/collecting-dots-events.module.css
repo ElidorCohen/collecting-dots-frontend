@@ -10,7 +10,7 @@
 .heading { position: absolute; z-index: 3; left: var(--gutter); right: var(--gutter); top: clamp(96px, 12svh, 124px); display: flex; justify-content: space-between; align-items: start; }
 .kicker { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font: 12px/1.3 var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .025em; }
 .kicker::before { content: ''; display: inline-block; flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--orange); }
-.heading h2 { font: 400 clamp(54px, 5.8vw, 90px)/.85 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.035em; margin: 0; }
+.heading h2 { font: 400 var(--chapter-title)/.86 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; margin: 0; }
 .heading h2 > span { display: inline-block; width: .14em; height: .14em; margin-left: .015em; background: var(--orange); border-radius: 50%; overflow: hidden; color: transparent; vertical-align: .005em; }
 .heading h2 > span[data-archive-departed="true"] { visibility: hidden; }
 .mockNotice { margin: 0; border: 1px solid rgb(233 229 220 / .4); padding: 10px 14px; font: 11px/1.5 var(--font-label), sans-serif; text-transform: uppercase; background: rgb(16 21 16 / .32); }
@@ -97,7 +97,6 @@
   .section { --gutter: 24px; }
   .stage { min-height: 500px; }
   .heading { top: 88px; }
-  .heading h2 { font-size: clamp(45px, 13vw, 70px); }
   .kicker { font-size: 11px; margin-bottom: 10px; }
   .mockNotice { font-size: 10px; padding: 7px 8px; }
   .mockNotice > span { font-size: 6px; }
@@ -142,7 +141,6 @@
 }
 @media (max-height: 760px) and (min-width: 700px) {
   .heading { top: 88px; }
-  .heading h2 { font-size: 11svh; }
   .ticketStack { top: 27%; bottom: 90px; }
   .ticketTop { padding-top: 14px; }
   .ticketDate { padding-top: 7px; padding-bottom: 12px; }
@@ -155,7 +153,6 @@
 }
 @media (max-height: 740px) and (max-width: 699px) {
   .heading { top: 78px; }
-  .heading h2 { font-size: 42px; }
   .cities { top: 26%; height: 54px; }
   .city > span { font-size: 32px; }
   .city > p { margin-bottom: 5px; font-size: 9px; }

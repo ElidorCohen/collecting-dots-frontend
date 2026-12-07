@@ -7,7 +7,8 @@
 .bridge::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(6 12 8 / .32), rgb(6 12 8 / .05) 65%), linear-gradient(0deg, rgb(6 12 8 / .9), transparent 65%, rgb(6 12 8 / .5)); }
 .heading { position: absolute; z-index: 5; top: clamp(100px, 12svh, 124px); left: var(--gutter); right: var(--gutter); display: flex; justify-content: space-between; align-items: end; gap: 30px; }
 .kicker { margin: 0 0 15px; font: 11px/1.4 var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .035em; color: #a8b39f; }
-.heading h2 { font: 400 clamp(52px, 6.3vw, 100px)/.85 var(--font-bn-bobbie-sans), sans-serif; margin: 0; letter-spacing: -.035em; }
+.heading h2 { font: 400 var(--chapter-title)/.86 var(--font-bn-bobbie-sans), sans-serif; margin: 0; letter-spacing: -.045em; }
+.titleDot { display: inline-block; width: .14em; height: .14em; margin-left: .015em; background: var(--orange); border-radius: 50%; overflow: hidden; color: transparent; vertical-align: .005em; }
 .introduction { margin: 0; font-size: 14px; line-height: 1.5; color: #aeb6a6; width: 26%; }
 .content { position: absolute; z-index: 3; left: var(--gutter); right: var(--gutter); top: 28%; bottom: 95px; display: grid; grid-template-columns: minmax(0, 2.45fr) minmax(0, 1fr); gap: 4.2vw; align-items: start; }
 .screenColumn { width: min(100%, calc(128svh - 320px)); }
@@ -95,7 +96,6 @@
 .playerStatus { font-size: 12px; line-height: 1.6; color: #a8b39f; margin-top: 20px; }
 @media (min-width: 700px) and (max-height: 760px) {
   .heading { top: 90px; }
-  .heading h2 { font-size: 9svh; }
   .content { top: 29%; bottom: 80px; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 6vw; }
   .screenColumn { width: min(100%, 82svh, calc(128svh - 320px)); }
   .screenCaption p { font-size: 22px; }
@@ -109,9 +109,10 @@
   .section { --gutter: 24px; }
   .stage { min-height: 560px; }
   .heading { top: 84px; align-items: start; }
-  .heading h2 { font-size: clamp(35px, 10.2vw, 64px); line-height: .95; }
   .kicker { font-size: 11px; margin-bottom: 10px; }
   .introduction { display: none; }
+  /* Two words: on a phone the title shrinks just enough to stay on one line above the screen */
+  .heading h2 { font-size: min(var(--chapter-title), 10.4vw); white-space: nowrap; }
   .content { top: 24%; bottom: calc(90px + var(--dock-space)); display: flex; flex-direction: column; gap: 15px; }
   .screenColumn, .index { width: 100%; }
   .screenChrome { margin-bottom: 7px; font-size: 9px; gap: 12px; }
@@ -153,7 +154,6 @@
 }
 @media (max-width: 699px) and (max-height: 740px) {
   .heading { top: 77px; }
-  .heading h2 { font-size: 9.7vw; }
   .content { top: 24%; gap: 12px; bottom: calc(70px + var(--dock-space)); }
   .screenCaption p { font-size: 19px; }
   .screenCaption p > span { font-size: 10px; }

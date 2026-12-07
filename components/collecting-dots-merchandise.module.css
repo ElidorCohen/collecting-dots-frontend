@@ -7,11 +7,12 @@
 .papers > div:not(:last-child) { border-right: 1px solid #1822190d; }
 .heading { position: absolute; z-index: 3; left: var(--gutter); top: 14%; width: 39%; }
 .kicker { margin: 0 0 20px; font: 11px/1.4 var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .02em; }
-/* One size for every partner, small enough for a name of about ten letters on the second line */
-.heading { --title-scale: .6875; }
-.heading h2 { font: 400 calc(clamp(44px, 5.1vw, 88px) * var(--title-scale, 1))/.9 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.035em; margin: 0; }
+.heading h2 { font: 400 var(--chapter-title)/.86 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; margin: 0; }
 .heading h2 > span { display: block; }
-.heading h2 i { font-family: var(--font-inter), sans-serif; font-size: .64em; font-weight: 300; font-style: normal; vertical-align: .06em; }
+.heading h2 .titleDot, .titleDot { display: inline-block; width: .14em; height: .14em; margin-left: .015em; background: var(--orange); border-radius: 50%; overflow: hidden; color: transparent; vertical-align: .005em; }
+/* The partner line under the title: the brand changes with the product on show */
+.subtitle { margin: 14px 0 0; font: 400 clamp(20px, 1.9vw, 32px)/1 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.025em; text-transform: uppercase; }
+.subtitle i { font-family: var(--font-inter), sans-serif; font-size: .8em; font-weight: 300; font-style: normal; color: var(--orange); }
 .introduction { margin: 22px 0 0; font-size: 13px; line-height: 1.6; color: #5b6254; }
 .selection { position: absolute; z-index: 4; left: var(--gutter); top: 43%; width: 32%; }
 .choices { border-top: 1px solid #18221938; }
@@ -70,7 +71,6 @@
 .section :focus-visible { outline: 2px solid #c9422c; outline-offset: 5px; }
 @media (min-width: 700px) and (max-height: 760px) {
   .heading { top: 13%; }
-  .heading h2 { font-size: calc(min(5.1vw, 9svh) * var(--title-scale, 1)); }
   .kicker { margin-bottom: 16px; font-size: 11px; }
   .introduction { font-size: 11px; margin-top: 16px; }
   .choices > button { min-height: 34px; }
@@ -90,9 +90,6 @@
 @media (max-width: 699px) {
   .section { --gutter: 24px; }
   .heading { top: 85px; width: calc(100% - 48px); }
-  .heading h2 { font-size: calc(clamp(25px, 8.2vw, 46px) * var(--title-scale, 1)); line-height: .9; }
-  .heading h2 > span { display: inline; }
-  .heading h2 > span:first-child::after { content: ' '; }
   .kicker { margin-bottom: 12px; font-size: 10px; }
   .introduction { display: none; }
   /* Up and a little smaller by the music player's height, so the name and photo tabs stay clear of the list */
@@ -128,7 +125,6 @@
 }
 @media (max-width: 699px) and (max-height: 740px) {
   .heading { top: 78px; }
-  .heading h2 { font-size: calc(7.8vw * var(--title-scale, 1)); }
   .selection { bottom: calc(92px + var(--dock-space)); }
   .caption h3 { font-size: 18px; }
   .caption { margin-top: 9px; }
@@ -138,7 +134,6 @@
   .mainFigure { top: 27%; width: min(58vw, calc(55svh - 200px - var(--dock-space))); }
 }
 @media (min-width: 700px) and (max-width: 1000px) {
-  .heading h2 { font-size: calc(4.8vw * var(--title-scale, 1)); }
   .caption { flex-direction: column; gap: 5px; }
 }
 @media (prefers-reduced-motion: reduce) {

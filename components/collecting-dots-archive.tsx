@@ -185,7 +185,7 @@ export default function CollectingDotsArchive() {
       <div ref={stageRef} className={styles.stage} data-archive-stage>
         <div className={styles.matte} />
         <div className={styles.bridge} ref={bridgeRef} aria-hidden="true"><img ref={bridgeImageRef} src="/media/events/cape-dusk-2048.webp" alt="" loading="lazy" width="2048" height="3072" /></div>
-        <div className={styles.heading} ref={headingRef}><div><p className={styles.kicker}>The recordings</p><h2 id="cd-archive-title" aria-label="Collecting Dots Media Archive">MEDIA ARCHIVE</h2></div><p className={styles.introduction}>Live sets from<br />the DOT family.</p></div>
+        <div className={styles.heading} ref={headingRef}><div><p className={styles.kicker}>The recordings</p><h2 id="cd-archive-title" aria-label="Collecting Dots Media Archive">MEDIA ARCHIVE<span className={styles.titleDot} aria-hidden="true">.</span></h2></div><p className={styles.introduction}>Live sets from<br />the DOT family.</p></div>
         <div className={styles.content} ref={contentRef}>
           <div className={styles.screenColumn}>
             <div className={styles.screenChrome}><span><i ref={lightRef} aria-hidden="true" data-archive-handoff-dot />On record</span><span>Collecting Dots / {String(videos.length).padStart(2, "0")} recordings</span></div>
