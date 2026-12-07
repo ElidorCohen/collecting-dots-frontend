@@ -145,7 +145,7 @@ export default function CollectingDotsFooter() {
         <div className={styles.contact} data-footer-reveal><p>Keep in touch</p><a href="mailto:office@collectingdots.com" target="_blank" rel="noopener noreferrer">office@collectingdots.com<ArrowUpRight size={22} /></a></div>
         <nav className={styles.links} aria-label="Follow Collecting Dots">{links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" data-footer-reveal><span>{link.label}<small>{link.detail}</small></span><ArrowUpRight size={19} /></a>)}</nav>
       </div>
-      <div className={styles.colophon} data-footer-reveal><p>© {new Date().getFullYear()} Collecting Dots.<span>All rights reserved.</span></p><span className={styles.signoff}>Collecting Dots Records</span><a href="#top" onClick={returnToStart}>Back to the start<ArrowUp size={17} /></a></div>
+      <div className={styles.colophon} data-footer-reveal><p>© 2025 Collecting Dots.<span>All rights reserved.</span></p><span className={styles.signoff}>Collecting Dots Records</span><a href="#top" onClick={returnToStart}>Back to the start<ArrowUp size={17} /></a></div>
       <span className={styles.connector} ref={connectorRef} data-footer-connector aria-hidden="true" />
     </div>
   </footer>
