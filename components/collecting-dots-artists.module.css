@@ -1,11 +1,12 @@
-.section { --paper: #e9e5dc; --ink: #20221d; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 20; height: 225svh; margin-top: -100svh; scroll-margin-top: -90svh; color: var(--ink); }
+.section { --paper: #e9e5dc; --ink: #20221d; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 20; height: 225svh; margin-top: -100svh; scroll-margin-top: -90svh; color: var(--ink); pointer-events: none; }
+/* The section overlaps the end of Releases while its panel is still below the screen: only the panel takes clicks */
 .stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
-.panel { --field-x: 50; --field-y: 50; position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr) auto; gap: 26px 6%; padding: clamp(96px, 12svh, 124px) var(--gutter) 26px; background: var(--paper); clip-path: inset(100% 0 0 0); isolation: isolate; }
+.panel { --field-x: 50; --field-y: 50; position: absolute; inset: 0; pointer-events: auto; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr) auto; gap: 26px 6%; padding: clamp(96px, 12svh, 124px) var(--gutter) 26px; background: var(--paper); clip-path: inset(100% 0 0 0); isolation: isolate; }
 .heading, .index, .gallery, .footer { position: relative; z-index: 1; min-width: 0; }
 .heading { grid-column: 1; }
 .kicker { margin: 0 0 16px; font: 12px/1.3 var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .025em; }
 .kicker::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--orange); margin-right: 10px; vertical-align: 1px; }
-.heading h2 { margin: 0; font: 400 clamp(64px, 7.8vw, 120px)/.86 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; }
+.heading h2 { margin: 0; font: 400 var(--chapter-title)/.86 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; }
 .heading h2 > span { display: inline-block; width: .14em; height: .14em; margin-left: .015em; background: var(--orange); border-radius: 50%; overflow: hidden; color: transparent; vertical-align: .005em; }
 .heading h2 > span[data-event-departed="true"] { visibility: hidden; }
 .index { grid-column: 2; display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; }
@@ -122,7 +123,6 @@
   .section { --gutter: 24px; }
   .panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 44px minmax(0, 1fr) auto; padding: 88px 24px calc(18px + var(--dock-space)); gap: 18px; }
   .heading { grid-column: 1; }
-  .heading h2 { font-size: clamp(48px, 14vw, 92px); }
   .kicker { font-size: 11px; margin-bottom: 12px; }
   .index { grid-column: 1; }
   .galleryInstruction { display: none; }
@@ -167,13 +167,11 @@
 }
 @media (max-height: 760px) and (min-width: 700px) {
   .panel { padding-top: 88px; padding-bottom: 18px; gap: 18px 6%; }
-  .heading h2 { font-size: 12svh; }
   .kicker { margin-bottom: 12px; }
   .detailKicker { margin-bottom: 24px; }
 }
 @media (max-height: 700px) and (max-width: 699px) {
   .panel { padding-top: 76px; padding-bottom: calc(12px + var(--dock-space)); gap: 12px; }
-  .heading h2 { font-size: 11svh; }
   .kicker { margin-bottom: 8px; }
   .detailImage { width: min(47vw, 24dvh); top: 68px; left: calc((100vw - min(47vw, 24dvh)) / 2); }
   .detailContent { top: calc(86px + min(62.667vw, 32dvh)); max-height: calc(100dvh - 92px - min(62.667vw, 32dvh)); }
