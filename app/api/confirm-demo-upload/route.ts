@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { DropboxService, DemoMetadata } from '@/lib/services/dropbox';
 import { EmailService } from '@/lib/services/email';
-import { getDemoSubmissionEnabled } from '@/lib/redis';
+import { getDemoSubmissionEnabled, recordDemoSubmission } from '@/lib/redis';
 import { DEMO_UPLOAD_FAILED_MESSAGE, DEMOS_CLOSED_MESSAGE, MAX_DEMO_FILES } from '@/lib/demo-submission';
 import { readUploadToken } from '@/lib/upload-token';
 import { withCors } from '@/lib/cors';
@@ -104,6 +104,15 @@ export async function POST(request: NextRequest) {
                     tracks: tracks.map((track, index) => ({ title: track.title, link: links[index], dropbox_path: track.path })),
                 });
                 if (!delivered) console.error(`Demo ${claim.demoId} was saved to Dropbox but did not reach the team's inbox`);
+                await recordDemoSubmission({
+                    id: claim.demoId,
+                    submitted_at: new Date().toISOString(),
+                    artist_name: artistName,
+                    full_name: fullName,
+                    email,
+                    tracks: tracks.map(track => track.title),
+                    delivered,
+                }).catch(error => console.error('Could not record the submission for the dashboard:', error));
                 emailSent = await emailService.sendDemoSubmissionConfirmation(email, artistName, trackTitle, claim.demoId);
             } catch (emailErr) {
                 console.error('Email error:', emailErr);

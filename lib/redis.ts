@@ -33,3 +33,23 @@ export async function getDemoSubmissionEnabled(): Promise<boolean> {
 
   return true;
 }
+
+// The dashboard lists recent submissions from here; the demos themselves live in the demos inbox
+export const DEMO_SUBMISSIONS_KEY = 'demos:submissions';
+const DEMO_SUBMISSIONS_KEPT = 200;
+
+export type DemoSubmissionNotice = {
+  id: string;
+  submitted_at: string;
+  artist_name: string;
+  full_name: string;
+  email: string;
+  tracks: string[];
+  delivered: boolean;
+};
+
+export async function recordDemoSubmission(notice: DemoSubmissionNotice): Promise<void> {
+  const redis = getRedisClient();
+  await redis.lpush(DEMO_SUBMISSIONS_KEY, notice);
+  await redis.ltrim(DEMO_SUBMISSIONS_KEY, 0, DEMO_SUBMISSIONS_KEPT - 1);
+}
