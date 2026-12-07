@@ -18,6 +18,12 @@ const ARTIST_SCROLL_RATIO = .82
 const COLUMN_LAG = .38
 const DOTS = [[9,18,6],[88,9,3],[92,41,8],[14,58,3],[84,77,5],[22,91,9],[49,7,2],[6,79,2],[96,91,3]]
 const clamp = gsap.utils.clamp(0, 1)
+// The wall shows a selection and ends on a View all card, so it stays the same size however many artists
+// join: three rows of seven on desktop, three of five on tablets, six pairs on phones (the CSS hides the rest).
+const WALL_MOST = 20
+const wallLimit = (columns: number) => columns >= 5 ? columns * 3 - 1 : columns * 6 - 1
+const SMALLEST_WALL = wallLimit(2)
+const initial = (name: string) => /^[a-z]/i.test(name) ? name[0].toUpperCase() : "#"
 
 function Portrait({ artist, onOpen }: { artist: LabelArtist; onOpen: (artist: LabelArtist, origin: HTMLButtonElement) => void }) {
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -265,6 +271,35 @@ export default function CollectingDotsArtists() {
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const filtered = useMemo(() => artists.filter(artist => artist.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())), [artists, query])
+  // A search looks through every artist; otherwise the wall shows its selection
+  const searching = query.trim().length > 0
+  const shown = searching ? filtered : artists.slice(0, WALL_MOST)
+  const showMore = !searching && artists.length > SMALLEST_WALL
+  const rosterRef = useRef<HTMLDialogElement>(null)
+  const [rosterOpen, setRosterOpen] = useState(false)
+  const [rosterQuery, setRosterQuery] = useState("")
+  // The full roster, A to Z under its letters
+  const groups = useMemo(() => {
+    const search = rosterQuery.trim().toLocaleLowerCase(), letters = new Map<string, LabelArtist[]>()
+    artists.filter(artist => artist.name.toLocaleLowerCase().includes(search))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+      .forEach(artist => { const letter = initial(artist.name); letters.set(letter, [...letters.get(letter) ?? [], artist]) })
+    return [...letters]
+  }, [artists, rosterQuery])
+  const rosterCount = groups.reduce((total, [, list]) => total + list.length, 0)
+
+  useEffect(() => {
+    if (!rosterOpen) return
+    const body = document.body
+    const original = { overflow: body.style.overflow, paddingRight: body.style.paddingRight }
+    const gutter = window.innerWidth - document.documentElement.clientWidth
+    const padding = Number.parseFloat(getComputedStyle(body).paddingRight) || 0
+    body.style.overflow = "hidden"
+    if (gutter > 0) body.style.paddingRight = `${padding + gutter}px`
+    return () => { body.style.overflow = original.overflow; body.style.paddingRight = original.paddingRight }
+  }, [rosterOpen])
+
+  function openRoster() { setRosterQuery(""); rosterRef.current?.showModal(); rosterRef.current?.scrollTo(0, 0); setRosterOpen(true) }
 
 
   useEffect(() => {
@@ -295,7 +330,8 @@ export default function CollectingDotsArtists() {
     const measure = () => {
       geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
       geometry.headerHeight = header?.offsetHeight || 80
-      cards = Array.from(track.querySelectorAll<HTMLElement>("[data-artist-card]"))
+      // Cards the layout hides (past the wall's selection) take no part
+      cards = Array.from(track.querySelectorAll<HTMLElement>("[data-artist-card]")).filter(card => card.offsetParent !== null)
       const grid = getComputedStyle(track)
       geometry.columns = Math.max(1, grid.gridTemplateColumns.split(" ").filter(Boolean).length)
       const rowGap = Number.parseFloat(grid.rowGap) || 0
@@ -306,7 +342,7 @@ export default function CollectingDotsArtists() {
       const padding = Number.parseFloat(grid.paddingTop) + Number.parseFloat(grid.paddingBottom) || 0
       geometry.travel = Math.max(0, track.scrollHeight + geometry.lag - geometry.view)
       // Keep the document's scroll budget stable while filtering the roster.
-      const rows = Math.ceil(artists.length / geometry.columns)
+      const rows = Math.ceil((Math.min(artists.length, wallLimit(geometry.columns)) + (artists.length > SMALLEST_WALL ? 1 : 0)) / geometry.columns)
       geometry.fullTravel = Math.max(0, rows * (cardHeight + rowGap) - rowGap + padding + geometry.lag - geometry.view)
       geometry.intro = geometry.height * .9
       geometry.range = geometry.intro + geometry.fullTravel * ARTIST_SCROLL_RATIO + geometry.height * .2
@@ -459,10 +495,22 @@ export default function CollectingDotsArtists() {
             <label className={styles.search}><Search size={14} aria-hidden="true" /><span className={styles.srOnly}>Find an artist</span><input type="search" placeholder="Find an artist" value={query} onChange={event => setQuery(event.target.value)} /></label>
           </div>
           <div className={styles.gallery} ref={portraitEntryRef}>
-            <div className={styles.galleryViewport} ref={galleryViewportRef}><ul ref={trackRef} className={styles.roster} aria-label="Label artists">{filtered.map(artist => <li key={artist.id} className={styles.artistCard} data-artist-card>
+            <div className={styles.galleryViewport} ref={galleryViewportRef}><ul ref={trackRef} className={styles.roster} data-limited={!searching} aria-label="Label artists">{shown.map(artist => <li key={artist.id} className={styles.artistCard} data-artist-card>
               <Portrait artist={artist} onOpen={openArtist} />
               <div className={styles.cardCaption}><span className={styles.cardNumber}>{String(artists.indexOf(artist) + 1).padStart(2, "0")}</span><h3>{artist.name}</h3><ArrowUpRight size={17} aria-hidden="true" /></div>
-            </li>)}</ul></div>
+            </li>)}
+            {/* The wall ends on a card that opens the whole roster */}
+            {showMore && <li className={`${styles.artistCard} ${styles.moreCard}`} data-artist-card>
+              <button className={styles.moreButton} onClick={openRoster} aria-haspopup="dialog" aria-label={`View all ${artists.length} artists`}>
+                <span className={styles.moreMosaic} aria-hidden="true">{artists.slice(WALL_MOST, WALL_MOST + 9).map(artist => <img key={artist.id} src={artist.image} alt="" loading="lazy" decoding="async" />)}</span>
+                <span className={styles.moreText}>
+                  <span className={styles.moreKicker}>The roster</span>
+                  <span className={styles.moreTitle}>View all<br />artists<i>.</i></span>
+                  <span className={styles.moreCount}>{artists.length} artists<ArrowUpRight size={16} /></span>
+                </span>
+              </button>
+              <div className={styles.cardCaption}><span className={styles.cardNumber}>A–Z</span><h3>Every artist</h3><ArrowUpRight size={17} aria-hidden="true" /></div>
+            </li>}</ul></div>
             {loading && <p className={styles.empty} role="status">Gathering the artists…</p>}
             {!loading && !failed && !filtered.length && <p className={styles.empty} role="status">No artists found. Try another name.</p>}
             {!loading && failed && <p className={styles.empty} role="status">The roster is taking a moment. <button onClick={() => setLoadKey(value => value + 1)}>Try again</button></p>}
@@ -470,12 +518,34 @@ export default function CollectingDotsArtists() {
           <div className={styles.footer} ref={identityRef}>
             <p className={styles.collectionCount}>{artists.length} artists<span>One collection.</span></p>
             <div className={styles.railProgress} aria-hidden="true"><span /></div>
-            <div className={styles.pagination}><p role="status">{filtered.length ? `${String(range.start + 1).padStart(2, "0")}—${String(Math.min(filtered.length, range.end)).padStart(2, "0")} / ${String(filtered.length).padStart(2, "0")}` : "00 / 00"}</p><div><button disabled={range.atStart} onClick={() => moveGallery.current(-1)} aria-label="Previous artists"><ArrowUp size={19} /></button><button disabled={range.atEnd || !filtered.length} onClick={() => moveGallery.current(1)} aria-label="More artists"><ArrowDown size={19} /></button></div></div>
+            <div className={styles.pagination}><p role="status">{shown.length ? `${String(range.start + 1).padStart(2, "0")}—${String(Math.min(shown.length, range.end)).padStart(2, "0")} / ${String(searching ? filtered.length : artists.length).padStart(2, "0")}` : "00 / 00"}</p><div><button disabled={range.atStart} onClick={() => moveGallery.current(-1)} aria-label="Previous artists"><ArrowUp size={19} /></button><button disabled={range.atEnd || !filtered.length} onClick={() => moveGallery.current(1)} aria-label="More artists"><ArrowDown size={19} /></button></div></div>
           </div>
         </div>
         <span ref={connectorRef} className={styles.connector} aria-hidden="true" />
       </div>
     </section>
+    <dialog ref={rosterRef} className={styles.rosterDialog} aria-labelledby="cd-roster-title" onClose={() => setRosterOpen(false)}>
+      <div className={styles.rosterTop}>
+      <header className={styles.rosterHeader}>
+        <div><p className={styles.kicker}>Collecting Dots Records</p><h2 id="cd-roster-title">THE ROSTER<span aria-hidden="true">.</span></h2></div>
+        <button onClick={() => rosterRef.current?.close()} aria-label="Close the roster"><X size={24} /></button>
+      </header>
+      <div className={styles.rosterTools}>
+        <label className={styles.rosterSearch}><Search size={18} aria-hidden="true" /><span className={styles.srOnly}>Find an artist</span><input type="search" placeholder="Find an artist" value={rosterQuery} onChange={event => setRosterQuery(event.target.value)} /></label>
+        <nav className={styles.letters} aria-label="Jump to a letter">{groups.map(([letter]) => <button key={letter} onClick={() => rosterRef.current?.querySelector(`[data-roster-letter="${letter}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" })}>{letter}</button>)}</nav>
+        <span className={styles.rosterCount} role="status">{rosterCount} {rosterCount === 1 ? "artist" : "artists"} · A–Z</span>
+      </div>
+      </div>
+      <div className={styles.rosterGroups}>{groups.map(([letter, list]) => <div key={letter} className={styles.rosterGroup} data-roster-letter={letter} role="group" aria-label={letter}>
+        <p className={styles.rosterLetter} aria-hidden="true">{letter}</p>
+        <ul>{list.map(artist => <li key={artist.id}><button onClick={event => openArtist(artist, event.currentTarget)} aria-haspopup="dialog">
+          <span className={styles.rosterAvatar} data-portrait-frame>{artist.image ? <img src={artist.image} alt="" loading="lazy" decoding="async" width={48} height={64} /> : <span>{artist.name.slice(0, 2)}</span>}</span>
+          <span className={styles.rosterName}>{artist.name}</span>
+          <ArrowUpRight size={16} aria-hidden="true" />
+        </button></li>)}</ul>
+      </div>)}</div>
+      {!rosterCount && <p className={styles.rosterEmpty}>No artists found. Try another name.</p>}
+    </dialog>
     {selection && <ArtistDetails selection={selection} onClose={() => setSelection(null)} />}
   </>
 }

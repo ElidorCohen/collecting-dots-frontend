@@ -22,6 +22,54 @@
 .galleryViewport { position: relative; height: 100%; margin-inline: calc(-1 * var(--gutter)); overflow: clip; mask-image: linear-gradient(180deg, transparent, #000 9%, #000 88%, transparent); }
 .roster { position: relative; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); align-items: start; column-gap: 2vw; row-gap: var(--row-gap); padding: 5svh var(--gutter) 10svh; margin: 0; list-style: none; will-change: transform; }
 .artistCard { width: 100%; min-width: 0; container: artist-card / inline-size; transition: filter .35s; will-change: transform; }
+/* The wall's selection: twenty on desktop, then the View all card (tablets and phones hide more below) */
+.roster[data-limited="true"] > .artistCard:not(.moreCard):nth-child(n+21) { display: none; }
+/* View all: a card the size of a portrait, ink instead of a photograph, with more faces faded underneath */
+.moreButton { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; padding: 0; overflow: clip; text-align: left; color: var(--paper); background: var(--ink); container-type: size; cursor: pointer; }
+.moreMosaic { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); opacity: .2; filter: grayscale(1); transition: opacity .5s, transform .8s cubic-bezier(.2, .7, .2, 1); }
+.moreMosaic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.moreText { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 10cqw; }
+.moreKicker { font: 10px/1.3 var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .04em; }
+.moreKicker::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--orange); vertical-align: 1px; }
+.moreTitle { font: 400 clamp(18px, 19cqw, 46px)/.86 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.04em; text-transform: uppercase; }
+.moreTitle i { display: inline-block; width: .14em; height: .14em; margin-left: .02em; border-radius: 50%; background: var(--orange); color: transparent; overflow: hidden; vertical-align: .005em; }
+.moreCount { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid #e9e5dc40; font: 10px/1 var(--font-label), sans-serif; text-transform: uppercase; }
+.moreCount svg { flex-shrink: 0; transition: transform .25s; }
+@media (hover: hover) and (pointer: fine) {
+.moreButton:hover .moreMosaic { opacity: .38; transform: scale(1.05); }
+.moreButton:hover .moreCount svg { transform: translate(3px, -3px); color: var(--orange); } }
+.moreCard .cardCaption h3 { color: var(--orange); }
+/* The roster: every artist A to Z, made to stay easy to scan with hundreds of names */
+.rosterDialog { --paper: #e9e5dc; --ink: #20221d; --orange: #fa553c; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0 3.8vw 64px; border: 0; color: var(--ink); background: var(--paper); overscroll-behavior: contain; }
+.rosterDialog::backdrop { background: #e9e5dc; }
+.rosterTop { position: sticky; top: 0; z-index: 2; background: var(--paper); }
+.rosterHeader { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 30px 0 22px; background: var(--paper); }
+.rosterHeader .kicker { margin-bottom: 12px; }
+.rosterHeader h2 { margin: 0; font: 400 clamp(40px, 5vw, 84px)/.86 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; }
+.rosterHeader h2 > span { display: inline-block; width: .14em; height: .14em; margin-left: .015em; border-radius: 50%; background: var(--orange); color: transparent; overflow: hidden; vertical-align: .005em; }
+.rosterHeader > button { display: grid; place-items: center; width: 48px; height: 48px; flex: 0 0 auto; border: 1px solid #a9ad9e; border-radius: 50%; }
+.rosterTools { display: flex; align-items: center; gap: 28px; padding: 6px 0 18px; border-bottom: 1px solid #a9ad9e; background: var(--paper); }
+.rosterSearch { display: flex; align-items: center; gap: 12px; width: min(100%, 300px); flex: 0 0 auto; border-bottom: 1px solid #a4a798; color: #5b5d53; }
+.rosterSearch input { width: 100%; min-width: 0; height: 44px; border: 0; border-radius: 0; background: none; color: var(--ink); font-size: 14px; }
+.letters { display: flex; flex-wrap: wrap; gap: 2px; flex: 1; min-width: 0; }
+.letters button { min-width: 30px; min-height: 32px; border-radius: 6px; font: 400 15px/1 var(--font-bn-bobbie-sans), sans-serif; }
+@media (hover: hover) and (pointer: fine) {
+.letters button:hover { color: var(--paper); background: var(--ink); } }
+.rosterCount { flex: 0 0 auto; color: #606357; font: 11px/1.3 var(--font-label), sans-serif; text-transform: uppercase; }
+.rosterGroup { display: grid; grid-template-columns: clamp(64px, 9vw, 140px) minmax(0, 1fr); gap: 0 3vw; padding: 26px 0; border-bottom: 1px solid #c2c5b7; scroll-margin-top: 220px; }
+.rosterLetter { margin: 0; font: 400 clamp(48px, 6vw, 96px)/.8 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.04em; color: var(--orange); }
+.rosterGroup ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 3vw; margin: 0; padding: 0; list-style: none; }
+.rosterGroup li > button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 6px 0; text-align: left; border-bottom: 1px solid #d3d5c9; }
+.rosterAvatar { flex: 0 0 auto; width: 36px; height: 48px; overflow: clip; background: #d1d3c7; display: grid; place-items: center; font: 400 13px/1 var(--font-bn-bobbie-sans), sans-serif; }
+.rosterAvatar img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; display: block; filter: grayscale(1); transition: filter .3s; }
+.rosterName { flex: 1; min-width: 0; font: 400 clamp(18px, 1.5vw, 24px)/1.05 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.02em; overflow-wrap: break-word; }
+.rosterGroup li > button > svg { flex-shrink: 0; opacity: .4; transition: transform .25s, opacity .25s, color .25s; }
+@media (hover: hover) and (pointer: fine) {
+.rosterGroup li > button:hover .rosterAvatar img { filter: none; }
+.rosterGroup li > button:hover .rosterName { color: var(--orange); }
+.rosterGroup li > button:hover > svg { opacity: 1; transform: translate(3px, -3px); } }
+.rosterEmpty { padding: 48px 0; color: #606357; }
+.rosterDialog :focus-visible { outline: 2px solid #fa553c; outline-offset: 4px; }
 .portrait { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; border: 0; padding: 0; background: none; perspective: 900px; text-align: left; color: var(--ink); -webkit-tap-highlight-color: transparent; touch-action: pan-y; cursor: pointer; }
 .photoSurface { --lens-x: 50; --lens-y: 45; --lens-radius: 0; position: absolute; inset: 0; display: block; background: #d1d3c7; transform-style: preserve-3d; overflow: clip; }
 .photoSurface > img, .colourLayer > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; user-select: none; }
@@ -117,6 +165,7 @@
   .galleryInstruction > span { display: none; }
   .search { width: 100%; }
   .gallery { --caption: 48px; --columns: 5; }
+  .roster[data-limited="true"] > .artistCard:not(.moreCard):nth-child(n+15) { display: none; }
   .cardCaption { gap: 7px; }
 }
 @media (max-width: 699px) {
@@ -128,6 +177,18 @@
   .galleryInstruction { display: none; }
   .search { width: 100%; }
   .gallery { --caption: 44px; --row-gap: 18px; --columns: 2; grid-column: 1; }
+  .roster[data-limited="true"] > .artistCard:not(.moreCard):nth-child(n+12) { display: none; }
+  .rosterDialog { padding: 0 24px 48px; }
+  .rosterHeader { padding: 22px 0 16px; }
+  .rosterHeader > button { width: 44px; height: 44px; }
+  .rosterTools { flex-wrap: wrap; gap: 10px 16px; }
+  .rosterSearch { width: 100%; }
+  .letters { order: 3; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .rosterCount { margin-left: auto; }
+  .rosterGroup { grid-template-columns: 44px minmax(0, 1fr); gap: 0 14px; padding: 18px 0; scroll-margin-top: 230px; }
+  .rosterLetter { font-size: 40px; }
+  .rosterGroup ul { grid-template-columns: 1fr; }
+  .rosterGroup li > button { min-height: 56px; }
   .roster { column-gap: 18px; padding-top: 3svh; }
   .cardCaption { margin-top: 9px; gap: 7px; height: calc(var(--caption) - 9px); }
   .cardCaption h3 { font-size: clamp(11px, 10.5cqi, 16px); line-height: 1.05; }
