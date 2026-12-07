@@ -5,7 +5,7 @@ import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { sectionScrub } from "@/lib/scroll-feel"
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Pause, Play, Search, Share2, X } from "lucide-react"
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, Check, Pause, Play, Search, Share2, X } from "lucide-react"
 import { fetchLabelReleases, sharedLabelReleases, selectFeaturedReleases, LABEL_PLAYLIST, type LabelRelease } from "@/lib/releases"
 import styles from "./collecting-dots-releases.module.css"
 
@@ -17,14 +17,23 @@ const previewExpiry = (url: string | null | undefined) => {
   return match ? Number(match[1]) * 1000 : Infinity
 }
 // A silent clip played inside the click keeps Safari's permission while fresh links load.
+// The records form a vertical carousel: scrolling moves through them one at a time.
+// STEP is the scrolling (in screen heights) from one record to the next; for HOLD of each step at either
+// end the carousel rests on a record, so every release is held in place for a moment.
+const STEP = .42, HOLD = .2
+const clamp = (value: number) => Math.min(1, Math.max(0, value))
+const settle = (raw: number) => {
+  const whole = Math.floor(raw), t = clamp((raw - whole - HOLD) / (1 - 2 * HOLD))
+  return whole + t * t * (3 - 2 * t)
+}
+const pad = (value: number) => String(value).padStart(2, "0")
 const SILENCE = "data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=="
 
 export default function CollectingDotsReleases({ preview = false }: { preview?: boolean }) {
   const sectionRef = useRef<HTMLElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
-  const viewportRef = useRef<HTMLDivElement>(null)
-  const trackRef = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const connectorRef = useRef<HTMLSpanElement>(null)
   const titleDotRef = useRef<HTMLSpanElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -36,7 +45,6 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
   const retried = useRef<string | null>(null)
   const current = useRef<LabelRelease | null>(null)
   const moveTo = useRef<(index: number) => void>(() => undefined)
-  const revealFocus = useRef<(index: number) => void>(() => undefined)
   const [releases, setReleases] = useState<LabelRelease[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -108,15 +116,15 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
   }, [releases])
 
   useGSAP(() => {
-    const section = sectionRef.current, stage = stageRef.current, panel = panelRef.current
-    const viewport = viewportRef.current, track = trackRef.current
-    if (!section || !stage || !panel || !viewport || !track) return
+    const section = sectionRef.current, stage = stageRef.current, panel = panelRef.current, body = bodyRef.current
+    if (!section || !stage || !panel || !body) return
     const header = document.querySelector<HTMLElement>("[data-story-header]")
-    const cards = Array.from(track.querySelectorAll<HTMLElement>("[data-release-card]"))
+    const rows = Array.from(body.querySelectorAll<HTMLElement>("[data-release-row]"))
+    const covers = Array.from(body.querySelectorAll<HTMLElement>("[data-release-cover]"))
     const heading = panel.querySelector<HTMLElement>("[data-release-heading]")
     const connector = connectorRef.current, period = titleDotRef.current
     const source = document.querySelector<HTMLElement>("[data-story-handoff-dot]")
-    const geometry = { startX: 0, startY: 0, startSize: 7, targetX: 0, targetY: 0, targetSize: 10, width: 1, height: 1, travel: 0, intro: 1, distance: 1, top: 0, offsets: [] as number[], cardWidth: 1, gutter: 24 }
+    const geometry = { startX: 0, startY: 0, startSize: 7, targetX: 0, targetY: 0, targetSize: 10, width: 1, height: 1, steps: 0, travel: 1, intro: 1, distance: 1, top: 0, rowHeight: 1, coverStep: 1 }
     let trigger: ScrollTrigger | undefined
     let frame = 0, disposed = false, reduced = false, lastActive = -1
     // The progress ruler is set directly: a custom property on the stage restyled every card each frame
@@ -126,12 +134,13 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
     const measure = () => {
       geometry.width = stage.clientWidth
       geometry.height = stage.clientHeight
-      geometry.gutter = Number.parseFloat(getComputedStyle(track).paddingLeft) || 24
-      geometry.offsets = cards.map(card => card.offsetLeft - geometry.gutter)
-      geometry.cardWidth = cards[0]?.offsetWidth || 1
-      geometry.travel = Math.max(0, track.scrollWidth - viewport.clientWidth)
+      geometry.steps = Math.max(0, covers.length - 1)
+      geometry.rowHeight = rows[0]?.offsetHeight || 1
+      // Neighbouring covers are drawn smaller, so they sit closer: the gap between them stays the same
+      geometry.coverStep = (covers[0]?.offsetHeight || 1) * .93 + Math.min(32, Math.max(18, geometry.height * .03))
       geometry.intro = geometry.height * 0.85
-      geometry.distance = geometry.intro + geometry.travel * 0.95 + geometry.height * 0.22
+      geometry.travel = Math.max(1, geometry.steps * geometry.height * STEP)
+      geometry.distance = geometry.intro + geometry.steps * geometry.height * STEP + geometry.height * 0.22
       section.style.height = reduced ? "auto" : `${geometry.height + geometry.distance}px`
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       // Measure within the settled About composition, independent of its sticky stage's current offset.
@@ -148,14 +157,6 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
         geometry.targetSize = target.width
       }
     }
-    const clamp = gsap.utils.clamp(0, 1)
-    const updateActive = (progress: number) => {
-      const last = Math.max(0, cards.length - 1)
-      // Account for subpixel scroll rounding without disabling Next early.
-      const tolerance = last * 0.75 / Math.max(1, geometry.travel)
-      const index = Math.min(last, Math.floor(clamp(progress) * last + tolerance))
-      if (index !== lastActive) { lastActive = index; setActive(index) }
-    }
     const media = gsap.matchMedia()
     media.add({ reduced: "(prefers-reduced-motion: reduce)", standard: "(prefers-reduced-motion: no-preference)" }, context => {
       reduced = Boolean(context.conditions?.reduced)
@@ -163,15 +164,8 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       if (reduced) {
         if (connector) gsap.set(connector, { opacity: 0 })
         gsap.set(panel, { clipPath: "none" })
-        moveTo.current = index => viewport.scrollTo({ left: index / Math.max(1, cards.length - 1) * geometry.travel, behavior: "instant" })
-        revealFocus.current = () => undefined
-        const update = () => {
-          const progress = geometry.travel ? viewport.scrollLeft / geometry.travel : 0
-          updateActive(progress)
-          setRuler(progress)
-        }
-        viewport.addEventListener("scroll", update, { passive: true })
-        return () => viewport.removeEventListener("scroll", update)
+        moveTo.current = () => undefined
+        return
       }
       const clock = { progress: 0 }
       const handoff = Boolean(source && connector && period)
@@ -186,21 +180,47 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       const dotScaleY = connector ? gsap.quickSetter(connector, "scaleY") : () => undefined
       const dotOpacity = connector ? gsap.quickSetter(connector, "opacity") : () => undefined
       gsap.set(panel, { clipPath: "inset(0% 0% 0% 100%)" })
-      lastClip = ""; lastBridging = ""; lastBridge = ""
-      gsap.set(track, { x: 0 })
+      lastClip = ""; lastBridging = ""; lastBridge = ""; lastActive = -1
       if (heading) gsap.set(heading, { x: 0, opacity: 0 })
+      gsap.set(body, { y: 0 })
       const setClip = gsap.quickSetter(panel, "clipPath")
-      const setTrackX = gsap.quickSetter(track, "x", "px")
+      const setBodyY = gsap.quickSetter(body, "y", "px")
       const setHeadingX = heading ? gsap.quickSetter(heading, "x", "px") : () => undefined
       const setHeadingOpacity = heading ? gsap.quickSetter(heading, "opacity") : () => undefined
+      const rowY = rows.map(row => gsap.quickSetter(row, "y", "px")), rowOpacity = rows.map(row => gsap.quickSetter(row, "opacity"))
+      const coverY = covers.map(cover => gsap.quickSetter(cover, "y", "px"))
+      const coverScale = covers.map(cover => { const x = gsap.quickSetter(cover, "scaleX"), y = gsap.quickSetter(cover, "scaleY"); return (value: number) => { x(value); y(value) } })
+      const coverOpacity = covers.map(cover => gsap.quickSetter(cover, "opacity"))
+      const coverTilt = covers.map(cover => gsap.quickSetter(cover, "rotationX", "deg"))
+      gsap.set(covers, { transformPerspective: 1400, transformOrigin: "50% 50%" })
+      // Each record sits at its distance from the current position: titles fade by a constant ratio per step,
+      // and the covers either side of the current one stay just visible above and below it, tilted away like
+      // sleeves in a record crate.
+      const place = (position: number) => {
+        rows.forEach((_, index) => {
+          const offset = index - position, distance = Math.abs(offset)
+          rowY[index](offset * geometry.rowHeight)
+          rowOpacity[index](distance > 3.5 ? 0 : .38 ** distance)
+        })
+        covers.forEach((_, index) => {
+          const offset = index - position, distance = Math.abs(offset), near = Math.min(1, distance)
+          coverY[index](offset * geometry.coverStep)
+          coverScale[index](1 - near * .14)
+          coverTilt[index](Math.max(-1.6, Math.min(1.6, offset)) * -18)
+          coverOpacity[index](distance >= 1.8 ? 0 : 1 - near * .74 - Math.max(0, distance - 1) * .32)
+        })
+        const index = Math.round(position)
+        if (index !== lastActive) { lastActive = index; setActive(index) }
+      }
       const render = () => {
         const distance = clock.progress * geometry.distance
         const intro = clamp(distance / geometry.intro)
-        const travel = clamp((distance - geometry.intro) / (geometry.travel * 0.95 || 1))
+        const travel = clamp((distance - geometry.intro) / geometry.travel)
         // The clip only changes during the wipe in; once the panel is open it is left alone
         const clip = `inset(0% 0% 0% ${100 * (1 - intro)}%)`
         if (clip !== lastClip) { setClip(clip); lastClip = clip }
-        setTrackX(intro < 1 ? geometry.width * 0.18 * (1 - intro) : -geometry.travel * travel)
+        // The records rise into place as the panel opens
+        setBodyY(geometry.height * 0.16 * (1 - intro) ** 2)
         const headingProgress = clamp(intro / 0.8)
         setHeadingX(geometry.width * 0.09 * (1 - headingProgress))
         setHeadingOpacity(headingProgress)
@@ -214,8 +234,9 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
           sourceOpacity(intro > 0 ? 0 : 1)
           periodOpacity(intro >= 1 ? 1 : 0)
         }
-        updateActive(travel)
-        setRuler(travel)
+        const position = settle(travel * geometry.steps)
+        place(position)
+        setRuler(geometry.steps ? position / geometry.steps : 0)
         // Attributes are only written when they change
         const bridging = String(intro > 0 && intro < 1), bridge = String(Boolean(trigger?.isActive))
         if (bridging !== lastBridging) panel.dataset.bridging = lastBridging = bridging
@@ -228,26 +249,18 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
         scrub: sectionScrub(), invalidateOnRefresh: true, onRefreshInit: measure, onRefresh: render,
         onToggle: render,
       })
+      moveTo.current = index => {
+        const target = geometry.steps ? clamp(index / geometry.steps) : 0
+        window.scrollTo({ top: geometry.top + geometry.intro + target * geometry.travel, behavior: "instant" })
+      }
       // Only keyboard focus scrolls; a mouse press must not move the button out from under the cursor.
       const focusPanel = (event: FocusEvent) => {
-        if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.distance < geometry.intro) {
-          window.scrollTo({ top: geometry.top + geometry.intro, behavior: "instant" })
-        }
+        if (!(event.target instanceof HTMLElement) || !event.target.matches(":focus-visible")) return
+        const row = event.target.closest<HTMLElement>("[data-release-row]")
+        if (row) moveTo.current(rows.indexOf(row))
+        else if (clock.progress * geometry.distance < geometry.intro) window.scrollTo({ top: geometry.top + geometry.intro, behavior: "instant" })
       }
       panel.addEventListener("focusin", focusPanel)
-      moveTo.current = index => {
-        const offset = clamp(index / Math.max(1, cards.length - 1)) * geometry.travel
-        window.scrollTo({ top: geometry.top + geometry.intro + offset * 0.95, behavior: "instant" })
-      }
-      revealFocus.current = index => {
-        const distance = clock.progress * geometry.distance
-        const travelled = clamp((distance - geometry.intro) / (geometry.travel * 0.95 || 1)) * geometry.travel
-        const offset = Math.min(geometry.travel, Math.max(0, geometry.offsets[index] || 0))
-        const left = (geometry.offsets[index] || 0) - travelled + geometry.gutter
-        if (distance < geometry.intro || left < geometry.gutter - 1 || left + geometry.cardWidth > geometry.width - geometry.gutter + 1) {
-          window.scrollTo({ top: geometry.top + geometry.intro + offset * 0.95, behavior: "instant" })
-        }
-      }
       timeline.progress(trigger.progress)
       render()
       return () => { trigger = undefined; panel.removeEventListener("focusin", focusPanel); if (header) delete header.dataset.releaseBridge }
@@ -259,7 +272,9 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
     const schedule = () => { if (!disposed && !frame) frame = requestAnimationFrame(refresh) }
     const observer = new ResizeObserver(schedule)
     observer.observe(stage)
-    observer.observe(track)
+    observer.observe(body)
+    if (covers[0]) observer.observe(covers[0])
+    if (rows[0]) observer.observe(rows[0])
     void document.fonts.ready.then(schedule)
     return () => {
       disposed = true
@@ -268,7 +283,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       media.revert()
       section.style.removeProperty("height")
       if (header) delete header.dataset.releaseBridge
-      moveTo.current = revealFocus.current = () => undefined
+      moveTo.current = () => undefined
     }
   }, { scope: sectionRef, dependencies: [releases], revertOnUpdate: true })
 
@@ -317,10 +332,10 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
   function openCatalogue() { dialogRef.current?.showModal(); setCatalogueOpen(true) }
   function closeCatalogue() { dialogRef.current?.close() }
 
-  function record(release: LabelRelease, index: number, rail: boolean) {
-    return <article className={styles.record} key={release.id} data-release-card={rail ? "" : undefined} onFocus={rail ? event => { if (event.target.matches(":focus-visible")) revealFocus.current(index) } : undefined}>
+  function record(release: LabelRelease) {
+    return <article className={styles.record} key={release.id}>
       <a className={styles.artwork} href={release.url} target="_blank" rel="noopener noreferrer" aria-label={`Listen to ${release.title} by ${release.artist} on Spotify`}>
-        <img src={release.artwork} srcSet={release.artworkSet || undefined} sizes={rail ? "(max-width: 899px) 72vw, 33vw" : "(max-width: 600px) 80vw, 25vw"} width="640" height="640" alt={`${release.title} — ${release.artist}`} loading="lazy" decoding="async" />
+        <img src={release.artwork} srcSet={release.artworkSet || undefined} sizes="(max-width: 600px) 80vw, 25vw" width="640" height="640" alt={`${release.title} — ${release.artist}`} loading="lazy" decoding="async" />
         <span className={styles.artworkLink} aria-hidden="true"><ArrowUpRight size={18} /></span>
       </a>
       <div className={styles.recordHeading}><h3>{release.title}</h3><span>{release.year}</span></div>
@@ -345,17 +360,46 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
             <div><p className={styles.kicker}>Most streamed from Collecting Dots</p><h2 id="cd-releases-title">RELEASES<span className={styles.titleDot} ref={titleDotRef} aria-hidden="true">.</span></h2></div>
             <a className={styles.spotify} href={LABEL_PLAYLIST} target="_blank" rel="noopener noreferrer">Listen on Spotify <ArrowUpRight size={16} /></a>
           </div>
-          <p className={styles.srOnly} id="cd-release-instructions">Scroll down to move through the records horizontally. Use the arrow buttons or open the full catalogue to browse every release.</p>
-          <div ref={viewportRef} className={styles.viewport}>
-            <div ref={trackRef} className={styles.track}>{selected.map((release, index) => record(release, index, true))}</div>
+          <p className={styles.srOnly} id="cd-release-instructions">Scroll down to move through the records one by one. Use the arrow buttons or open the full catalogue to browse every release.</p>
+          <div ref={bodyRef} className={styles.body}>
+            {/* The tracklist: the current record bright, the others fading with their distance from it */}
+            <ol className={styles.reel} aria-label="Most streamed releases">{selected.map((release, index) => <li key={release.id} className={styles.row} data-release-row data-active={index === active}>
+              <button onClick={() => moveTo.current(index)} aria-current={index === active ? "true" : undefined} aria-label={`${release.title} by ${release.artist}`}>
+                <span className={styles.rowNumber}>{pad(index + 1)}</span>
+                <span className={styles.rowText}><span className={styles.rowTitle}>{release.title}</span><span className={styles.rowArtist}>{release.artist}</span></span>
+              </button>
+            </li>)}</ol>
+            <div className={styles.covers}>{selected.map((release, index) => <a key={release.id} className={styles.cover} data-release-cover data-active={index === active} href={release.url} target="_blank" rel="noopener noreferrer" tabIndex={index === active ? 0 : -1} aria-hidden={index !== active} aria-label={`Listen to ${release.title} by ${release.artist} on Spotify`}>
+              <img src={release.artwork} srcSet={release.artworkSet || undefined} sizes="(max-width: 899px) 70vw, 34vw" width="640" height="640" alt="" loading={index < 3 ? "eager" : "lazy"} decoding="async" />
+              <span className={styles.artworkLink} aria-hidden="true"><ArrowUpRight size={18} /></span>
+            </a>)}</div>
+            {selected[active] && (() => {
+              const release = selected[active]
+              return <div className={styles.meta} key={release.id} aria-live="polite">
+                <p className={styles.metaNumber}>{pad(active + 1)}<span>/{pad(selected.length)}</span></p>
+                <h3 className={styles.metaTitle}>{release.title}</h3>
+                <p className={styles.metaArtist}>{release.artist}</p>
+                <p className={styles.metaDetails}>{[release.year, release.duration].filter(Boolean).join(" · ")}</p>
+                <div className={styles.recordActions}>
+                  {release.previewUrl ? <button className={styles.preview} onClick={() => playPreview(release)} aria-label={`${playing === release.id ? "Pause" : "Play"} preview of ${release.title}`}>
+                    <span className={styles.playDot}>{playing === release.id ? <Pause size={11} fill="currentColor" /> : <Play size={11} fill="currentColor" />}</span>
+                    {playing === release.id ? "Pause" : "Preview"}
+                  </button> : <a className={styles.preview} href={release.url} target="_blank" rel="noopener noreferrer">Listen on Spotify <ArrowUpRight size={12} /></a>}
+                  <button className={styles.share} onClick={() => shareRelease(release)} aria-label={`Share ${release.title}`}>{copied === release.id ? <Check size={15} /> : <Share2 size={15} />}</button>
+                </div>
+                <div className={styles.audioProgress} aria-hidden="true"><span style={{ transform: `scaleX(${playing === release.id ? audioProgress : 0})` }} /></div>
+              </div>
+            })()}
             {loading && <p className={styles.state} role="status">Loading the catalogue…</p>}
             {!loading && (failed || !selected.length) && <div className={styles.state}><p>{failed ? "The catalogue is taking a moment." : releases.length ? "Explore the complete catalogue on Spotify." : "New releases are on their way."}</p><a href={LABEL_PLAYLIST} target="_blank" rel="noopener noreferrer">Explore on Spotify <ArrowUpRight size={16} /></a>{failed && <button onClick={() => setLoadKey(key => key + 1)}>Try again</button>}</div>}
           </div>
+          {/* Without motion the records are a simple list */}
+          <div className={styles.stillList}>{selected.map(release => record(release))}</div>
           <footer className={styles.footer}>
             <span className={styles.position}>{String(selected.length ? active + 1 : 0).padStart(2, "0")}<span> / {String(selected.length).padStart(2, "0")}</span></span>
             <div className={styles.ruler} data-release-ruler aria-hidden="true"><span /></div>
             <button className={styles.catalogueButton} disabled={!releases.length} onClick={openCatalogue}>View all releases <span>({releases.length})</span><ArrowUpRight size={16} /></button>
-            <div className={styles.arrows}><button disabled={!selected.length || active === 0} onClick={() => moveTo.current(active - 1)} aria-label="Previous release"><ArrowLeft size={20} /></button><button disabled={!selected.length || active === selected.length - 1} onClick={() => moveTo.current(active + 1)} aria-label="Next release"><ArrowRight size={20} /></button></div>
+            <div className={styles.arrows}><button disabled={!selected.length || active === 0} onClick={() => moveTo.current(active - 1)} aria-label="Previous release"><ArrowUp size={20} /></button><button disabled={!selected.length || active === selected.length - 1} onClick={() => moveTo.current(active + 1)} aria-label="Next release"><ArrowDown size={20} /></button></div>
             <a className={styles.nextChapter} href="#artists">Artists <ArrowRight size={16} /></a>
           </footer>
           <p className={styles.notice} role="status">{notice || (copied ? "Release link copied." : "")}</p>
@@ -366,7 +410,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
     <dialog ref={dialogRef} className={styles.catalogue} aria-labelledby="cd-catalogue-title" onClose={() => setCatalogueOpen(false)}>
       <header className={styles.catalogueHeader}><div><p className={styles.kicker}>Collecting Dots Records</p><h2 id="cd-catalogue-title">THE CATALOGUE<span>.</span></h2></div><button onClick={closeCatalogue} aria-label="Close catalogue"><X size={24} /></button></header>
       <div className={styles.catalogueTools}><label className={styles.search}><Search size={18} aria-hidden="true" /><span className={styles.srOnly}>Search releases or artists</span><input type="search" placeholder="Search a release or artist" value={query} onChange={event => setQuery(event.target.value)} /></label><span role="status">{catalogue.length} {catalogue.length === 1 ? "track" : "tracks"} · Newest first</span></div>
-      <div className={styles.catalogueGrid}>{catalogue.map((release, index) => record(release, index, false))}</div>
+      <div className={styles.catalogueGrid}>{catalogue.map(release => record(release))}</div>
       {!catalogue.length && <p className={styles.emptySearch}>No releases found. Try a different title or artist.</p>}
       <a className={styles.catalogueSpotify} href={LABEL_PLAYLIST} target="_blank" rel="noopener noreferrer">Open the complete playlist on Spotify <ArrowUpRight size={16} /></a>
     </dialog>
