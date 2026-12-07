@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
 const ACCOUNT = 'demos@collectingdots.com';
 const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.insert'];
-const [clientId, clientSecret] = process.argv.slice(2);
+const [clientId, clientSecret] = process.argv.slice(2).filter(arg => !arg.startsWith('--'));
 if (!clientId || !clientSecret) {
   console.error('Usage: node scripts/gmail-token.mjs <client-id> <client-secret>');
   process.exit(1);
@@ -29,6 +29,9 @@ const server = createServer(async (request, response) => {
     if (!result.refresh_token) throw new Error(result.error_description || result.error || 'Google returned no refresh token');
     const email = JSON.parse(Buffer.from(result.id_token.split('.')[1], 'base64url').toString()).email;
     if (email !== ACCOUNT) throw new Error(`Signed in as ${email}; please sign in as ${ACCOUNT}`);
+    if (!result.scope.split(' ').includes(SCOPES.at(-1))) {
+      throw new Error('The Gmail permission was not granted. Run again and tick the Gmail box on the consent screen.');
+    }
 
     const values = { GMAIL_CLIENT_ID: clientId, GMAIL_CLIENT_SECRET: clientSecret, GMAIL_REFRESH_TOKEN: result.refresh_token };
     let env = existsSync('.env.local') ? readFileSync('.env.local', 'utf8') : '';
@@ -53,5 +56,5 @@ server.listen(0, '127.0.0.1', () => {
     access_type: 'offline', prompt: 'consent', login_hint: ACCOUNT,
   })}`;
   console.log(`Opening Google's consent page. If it does not open, visit:\n${consent}`);
-  execFile('open', [consent]);
+  if (!process.argv.includes('--no-open')) execFile('open', [consent]);
 });
