@@ -46,10 +46,16 @@ export type DemoSubmissionNotice = {
   email: string;
   tracks: string[];
   delivered: boolean;
+  folder_url: string;
 };
 
 export async function recordDemoSubmission(notice: DemoSubmissionNotice): Promise<void> {
   const redis = getRedisClient();
   await redis.lpush(DEMO_SUBMISSIONS_KEY, notice);
   await redis.ltrim(DEMO_SUBMISSIONS_KEY, 0, DEMO_SUBMISSIONS_KEPT - 1);
+}
+
+// True the first time a demo is confirmed, so a repeated confirmation never mails it twice
+export async function claimDemoConfirmation(demoId: string): Promise<boolean> {
+  return (await getRedisClient().set(`demos:confirmed:${demoId}`, 1, { nx: true, ex: 30 * 24 * 60 * 60 })) === 'OK';
 }

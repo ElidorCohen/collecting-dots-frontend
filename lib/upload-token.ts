@@ -2,9 +2,10 @@ import { createHmac, timingSafeEqual } from 'crypto';
 
 // A demo upload is confirmed only with the token get-upload-link issued for it, so nobody can
 // call the confirm step (and send mail from the label's inbox) without passing the CAPTCHA first.
-export type UploadClaim = { path: string; demoId: string; expires: number };
+// The claim names the Drive folder and file name the upload was started for.
+export type UploadClaim = { folderId: string; name: string; demoId: string; expires: number };
 
-const LIFETIME_MS = 4 * 60 * 60 * 1000; // Same as Dropbox's temporary upload link
+const LIFETIME_MS = 4 * 60 * 60 * 1000;
 
 function secret(): string {
   const key = process.env.DEMO_UPLOAD_SECRET || process.env.TURNSTILE_SECRET_KEY;
@@ -14,8 +15,8 @@ function secret(): string {
 
 const sign = (payload: string) => createHmac('sha256', `demo-upload:${secret()}`).update(payload).digest('base64url');
 
-export function issueUploadToken(path: string, demoId: string, now = Date.now()): string {
-  const payload = Buffer.from(JSON.stringify({ path, demoId, expires: now + LIFETIME_MS })).toString('base64url');
+export function issueUploadToken(folderId: string, name: string, demoId: string, now = Date.now()): string {
+  const payload = Buffer.from(JSON.stringify({ folderId, name, demoId, expires: now + LIFETIME_MS })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
@@ -28,7 +29,7 @@ export function readUploadToken(token: unknown, now = Date.now()): UploadClaim |
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
   try {
     const claim = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8'));
-    if (typeof claim?.path !== 'string' || typeof claim?.demoId !== 'string' || typeof claim?.expires !== 'number') return null;
+    if (typeof claim?.folderId !== 'string' || typeof claim?.name !== 'string' || typeof claim?.demoId !== 'string' || typeof claim?.expires !== 'number') return null;
     return claim.expires > now ? claim : null;
   } catch {
     return null;

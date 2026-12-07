@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { DropboxService, DemoMetadata } from '@/lib/services/dropbox';
+import { getFile, downloadFile, folderLink, type DriveFile } from '@/lib/services/drive';
 import { EmailService, type Attachment } from '@/lib/services/email';
-import { getDemoSubmissionEnabled, recordDemoSubmission } from '@/lib/redis';
+import { claimDemoConfirmation, getDemoSubmissionEnabled, recordDemoSubmission } from '@/lib/redis';
 import { DEMO_UPLOAD_FAILED_MESSAGE, DEMOS_CLOSED_MESSAGE, MAX_DEMO_FILES } from '@/lib/demo-submission';
-import { readUploadToken } from '@/lib/upload-token';
+import { readUploadToken, type UploadClaim } from '@/lib/upload-token';
 import { withCors } from '@/lib/cors';
 
 const METHODS = 'POST, OPTIONS';
@@ -11,9 +11,9 @@ const METHODS = 'POST, OPTIONS';
 // Downloading the tracks and placing them in the inbox can take a while
 export const maxDuration = 60;
 
-// Tracks are attached until the submission reaches this size; any further ones are linked.
-// Gmail holds messages up to 50 MB, and attachments grow by a third when encoded.
-const ATTACHMENT_BUDGET_BYTES = 30 * 1024 * 1024;
+// Gmail holds messages of up to 50 MB, and attachments grow by a third when encoded, so a
+// submission's tracks are attached up to this size; any further ones come as Drive links.
+const ATTACHMENT_BUDGET_BYTES = 35 * 1024 * 1024;
 const reply = (request: NextRequest, body: object, status: number) => withCors(NextResponse.json(body, { status }), request, METHODS);
 
 // One line of plain text: no control characters (so nothing can add mail headers), trimmed and capped.
@@ -23,20 +23,27 @@ function field(value: unknown, max: number): string | null {
     return text && text.length <= max ? text : null;
 }
 
+// The uploaded file, only if it is the one this token's upload created: same name, same folder.
+async function uploadedFile(claim: UploadClaim, fileId: unknown): Promise<DriveFile | null> {
+    if (typeof fileId !== 'string') return null;
+    const file = await getFile(fileId).catch(() => null);
+    return file && file.name === claim.name && file.parents.includes(claim.folderId) ? file : null;
+}
+
+type Track = { title: string; file: DriveFile };
+
 // The earlier tracks of the same submission, each proven by the token it was uploaded with
-async function earlierTracks(value: unknown, currentPath: string, dropbox: DropboxService) {
+async function earlierTracks(value: unknown, current: UploadClaim, currentFile: DriveFile): Promise<Track[]> {
     if (!Array.isArray(value)) return [];
-    const seen = new Set([currentPath]);
-    const tracks: Array<{ title: string; path: string }> = [];
-    for (const entry of value.slice(0, MAX_DEMO_FILES - 1)) {
+    const found = await Promise.all(value.slice(0, MAX_DEMO_FILES - 1).map(async entry => {
         const claim = readUploadToken(entry?.upload_token);
         const title = field(entry?.track_title, 100);
-        if (!claim || !title || seen.has(claim.path) || !claim.path.startsWith('/demos/submitted/')) continue;
-        seen.add(claim.path);
-        tracks.push({ title, path: claim.path });
-    }
-    const present = await Promise.all(tracks.map(track => dropbox.fileExists(track.path).catch(() => false)));
-    return tracks.filter((_, index) => present[index]);
+        if (!claim || !title || claim.folderId !== current.folderId) return null;
+        const file = await uploadedFile(claim, entry?.drive_file_id);
+        return file && file.id !== currentFile.id ? { title, file } : null;
+    }));
+    const seen = new Set<string>();
+    return found.filter((track): track is Track => !!track && !seen.has(track.file.id) && !!seen.add(track.file.id));
 }
 
 export async function POST(request: NextRequest) {
@@ -59,79 +66,50 @@ export async function POST(request: NextRequest) {
         const beatport = field(body.beatport, 300);
         const facebook = field(body.facebook, 300);
         const xTwitter = field(body.x_twitter, 300);
-        const contentHash = field(body.content_hash, 128);
-        const suppressEmail = body.suppress_email === true;
+        const lastTrack = body.suppress_email !== true;
 
         if (!artistName || !trackTitle || !email || !fullName || !instagramUsername) {
             return reply(request, { error: 'Missing required fields: artist_name, track_title, email, full_name, instagram_username' }, 400);
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(request, { error: 'Invalid email address format' }, 400);
 
-        // Step 3: The audio must really be in Dropbox before anything is saved or mailed
-        const dropboxService = new DropboxService();
-        if (!(await dropboxService.fileExists(claim.path))) {
-            return reply(request, { error: 'We could not find your uploaded file. Please send your demo again.' }, 400);
-        }
+        // Step 3: The audio must really be in demos@'s Drive
+        const file = await uploadedFile(claim, body.drive_file_id);
+        if (!file) return reply(request, { error: 'We could not find your uploaded file. Please send your demo again.' }, 400);
 
-        const timestamp = new Date()
-            .toISOString()
-            .replace(/[-:]/g, '')
-            .replace(/\..+/, '')
-            .replace('T', '_')
-            .slice(0, 15);
-
-        const metadata: DemoMetadata = {
-            artist_name: artistName,
-            track_title: trackTitle,
-            email,
-            full_name: fullName,
-            instagram_username: instagramUsername,
-            beatport,
-            facebook,
-            x_twitter: xTwitter,
-            submitted_at: timestamp,
-            demo_id: claim.demoId,
-            content_hash: contentHash || undefined,
-        };
-
-        // Step 4: Save metadata. This fails if the upload was already confirmed,
-        // so one upload can never be confirmed (or mailed about) twice.
-        await dropboxService.saveMetadata(claim.path, metadata);
+        // Step 4: Each upload is confirmed (and mailed about) only once
+        if (!(await claimDemoConfirmation(claim.demoId))) return reply(request, { message: 'Demo submission already confirmed', demo_id: claim.demoId }, 200);
 
         // Step 5: Once the whole submission is in, place it in the demos inbox as a message from
-        // the artist (Reply answers them) and list it on the dashboard. Neither undoes the upload.
-        if (!suppressEmail) {
-            const tracks = [...(await earlierTracks(body.earlier_tracks, claim.path, dropboxService)), { title: trackTitle, path: claim.path }];
+        // the artist (Reply answers them), with the tracks attached, and list it on the dashboard.
+        if (lastTrack) {
+            const tracks: Track[] = [...(await earlierTracks(body.earlier_tracks, claim, file)), { title: trackTitle, file }];
+            const demo = { artist_name: artistName, full_name: fullName, email, instagram_username: instagramUsername, beatport, facebook, x_twitter: xTwitter };
+            const listed = (attached: Set<string>) => tracks.map(track => ({ title: track.title, attached: attached.has(track.file.id), link: track.file.webViewLink }));
             let delivered = false;
             try {
                 const attachments: Attachment[] = [];
                 const attached = new Set<string>();
                 let budget = ATTACHMENT_BUDGET_BYTES;
                 for (const track of tracks) {
+                    if (track.file.size > budget) continue;
                     try {
-                        const size = await dropboxService.fileSize(track.path);
-                        if (size > budget) continue;
-                        const extension = track.path.toLowerCase().endsWith('.wav') ? 'wav' : 'mp3';
-                        attachments.push({
-                            filename: `${artistName} - ${track.title}.${extension}`,
-                            contentType: extension === 'wav' ? 'audio/wav' : 'audio/mpeg',
-                            data: await dropboxService.downloadFile(track.path),
-                        });
-                        attached.add(track.path);
-                        budget -= size;
+                        const extension = track.file.name.toLowerCase().endsWith('.wav') ? 'wav' : 'mp3';
+                        attachments.push({ filename: track.file.name, contentType: extension === 'wav' ? 'audio/wav' : 'audio/mpeg', data: await downloadFile(track.file.id) });
+                        attached.add(track.file.id);
+                        budget -= track.file.size;
                     } catch (attachErr) {
-                        console.error(`Could not attach ${track.path}; linking it instead:`, attachErr);
+                        console.error(`Could not attach ${track.file.name}; linking it instead:`, attachErr);
                     }
                 }
-                const links = await Promise.all(tracks.map(track => attached.has(track.path) ? null : dropboxService.getSharedLink(track.path)));
-                delivered = await new EmailService().sendDemoToTeam({
-                    ...metadata,
-                    tracks: tracks.map((track, index) => ({ title: track.title, attached: attached.has(track.path), link: links[index], dropbox_path: track.path })),
-                }, attachments);
+                const emailService = new EmailService();
+                delivered = await emailService.sendDemoToTeam({ ...demo, tracks: listed(attached) }, attachments);
+                // If Gmail turns the message down (too large), send it with links only
+                if (!delivered && attachments.length) delivered = await emailService.sendDemoToTeam({ ...demo, tracks: listed(new Set()) });
             } catch (emailErr) {
                 console.error('Email error:', emailErr);
             }
-            if (!delivered) console.error(`Demo ${claim.demoId} was saved to Dropbox but did not reach the demos inbox`);
+            if (!delivered) console.error(`Demo ${claim.demoId} is in Drive but did not reach the demos inbox`);
             await recordDemoSubmission({
                 id: claim.demoId,
                 submitted_at: new Date().toISOString(),
@@ -140,6 +118,7 @@ export async function POST(request: NextRequest) {
                 email,
                 tracks: tracks.map(track => track.title),
                 delivered,
+                folder_url: folderLink(claim.folderId),
             }).catch(error => console.error('Could not record the submission for the dashboard:', error));
         }
 

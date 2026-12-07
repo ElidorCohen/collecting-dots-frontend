@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { DropboxService } from '@/lib/services/dropbox';
+import { createSubmissionFolder, startUpload } from '@/lib/services/drive';
 import { verifyTurnstileToken } from '@/lib/services/turnstile';
 import { getDemoSubmissionEnabled } from '@/lib/redis';
 import { DEMO_UPLOAD_FAILED_MESSAGE, DEMOS_CLOSED_MESSAGE } from '@/lib/demo-submission';
-import { issueUploadToken } from '@/lib/upload-token';
-import { withCors } from '@/lib/cors';
+import { issueUploadToken, readUploadToken } from '@/lib/upload-token';
+import { allowedOrigin, withCors } from '@/lib/cors';
+import { randomBytes } from 'crypto';
 
 const METHODS = 'POST, OPTIONS';
 const reply = (request: NextRequest, body: object, status: number) => withCors(NextResponse.json(body, { status }), request, METHODS);
@@ -41,17 +42,23 @@ export async function POST(request: NextRequest) {
             return reply(request, { error: 'Invalid file extension. Only .mp3 and .wav are allowed' }, 400);
         }
 
-        // Step 3: Generate temporary upload link from Dropbox
-        const { uploadUrl, path, demoId } = await new DropboxService().getTemporaryUploadLink(artistName, trackTitle, fileExtension);
+        // Step 3: Start an upload straight from the browser into demos@'s Drive. The first track
+        // makes the submission's folder; later tracks pass the earlier token to share it.
+        const earlier = readUploadToken(body.submission_token);
+        const folderId = earlier?.folderId ?? await createSubmissionFolder(artistName);
+        const clean = (value: string) => value.replace(/[\u0000-\u001f\u007f/\\]+/g, ' ').trim();
+        const name = `${clean(artistName)} - ${clean(trackTitle)}${fileExtension}`;
+        const contentType = fileExtension === '.wav' ? 'audio/wav' : 'audio/mpeg';
+        const origin = allowedOrigin(request.headers.get('origin')) ?? 'https://collectingdots.com';
+        const uploadUrl = await startUpload(folderId, name, contentType, origin);
+        const demoId = `${name} - ${randomBytes(3).toString('hex')}`;
 
         return reply(request, {
             upload_url: uploadUrl,
-            file_path: path,
+            upload_content_type: contentType,
             demo_id: demoId,
-            // Proves to confirm-demo-upload that this upload passed the CAPTCHA
-            upload_token: issueUploadToken(path, demoId),
-            // Dropbox temp links expire in 4 hours
-            expires_in_seconds: 4 * 60 * 60,
+            // Proves to confirm-demo-upload that this upload passed the CAPTCHA, and where it went
+            upload_token: issueUploadToken(folderId, name, demoId),
         }, 200);
     } catch (error) {
         console.error('Error generating upload link:', error);

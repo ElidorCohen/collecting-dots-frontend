@@ -1,4 +1,5 @@
-// Issues the Gmail token the site uses to place new demos in the demos@collectingdots.com inbox.
+// Issues the Google token the site uses to keep new demos in demos@collectingdots.com's Drive
+// and place them in its inbox.
 //
 //   node scripts/gmail-token.mjs <client-id> <client-secret>
 //
@@ -10,7 +11,7 @@ import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
 const ACCOUNT = 'demos@collectingdots.com';
-const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.insert'];
+const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.insert', 'https://www.googleapis.com/auth/drive.file'];
 const [clientId, clientSecret] = process.argv.slice(2).filter(arg => !arg.startsWith('--'));
 if (!clientId || !clientSecret) {
   console.error('Usage: node scripts/gmail-token.mjs <client-id> <client-secret>');
@@ -29,8 +30,9 @@ const server = createServer(async (request, response) => {
     if (!result.refresh_token) throw new Error(result.error_description || result.error || 'Google returned no refresh token');
     const email = JSON.parse(Buffer.from(result.id_token.split('.')[1], 'base64url').toString()).email;
     if (email !== ACCOUNT) throw new Error(`Signed in as ${email}; please sign in as ${ACCOUNT}`);
-    if (!result.scope.split(' ').includes(SCOPES.at(-1))) {
-      throw new Error('The Gmail permission was not granted. Run again and tick the Gmail box on the consent screen.');
+    const missing = SCOPES.slice(2).filter(scope => !result.scope.split(' ').includes(scope));
+    if (missing.length) {
+      throw new Error(`Not granted: ${missing.join(', ')}. Run again and tick every box on the consent screen.`);
     }
 
     const values = { GMAIL_CLIENT_ID: clientId, GMAIL_CLIENT_SECRET: clientSecret, GMAIL_REFRESH_TOKEN: result.refresh_token };

@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import { getDemoForTeam, type TeamDemo } from './email-templates';
+import { googleFetch } from './google';
 
 // Header values must stay on one line, or a visitor could add headers such as Bcc
 const oneLine = (value: string) => value.replace(/[\r\n\u0000-\u001f\u007f]+/g, ' ').trim();
@@ -56,53 +57,11 @@ function buildMessage(headers: Record<string, string>, textBody: string, htmlBod
 }
 
 export class EmailService {
-  private senderEmail: string;
-  private labelName: string;
-  private clientId: string;
-  private clientSecret: string;
-  private refreshToken: string;
-  private accessToken: string | null;
-
-  constructor() {
-    this.senderEmail = 'demos@collectingdots.com';
-    this.labelName = 'Collecting Dots Records';
-    this.clientId = process.env.GMAIL_CLIENT_ID || '';
-    this.clientSecret = process.env.GMAIL_CLIENT_SECRET || '';
-    this.refreshToken = process.env.GMAIL_REFRESH_TOKEN || '';
-    this.accessToken = process.env.GMAIL_ACCESS_TOKEN || null;
-
-    if (!this.clientId || !this.clientSecret || !this.refreshToken) {
-      throw new Error('Gmail API credentials not configured in environment variables');
-    }
-  }
+  private senderEmail = 'demos@collectingdots.com';
+  private labelName = 'Collecting Dots Records';
 
   /**
-   * Get a valid access token, refreshing if necessary
-   */
-  private async getAccessToken(): Promise<string> {
-    if (this.accessToken) return this.accessToken;
-
-    const response = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_id: this.clientId,
-        client_secret: this.clientSecret,
-        refresh_token: this.refreshToken,
-        grant_type: 'refresh_token'
-      })
-    });
-    if (!response.ok) {
-      throw new Error(`Token refresh failed: ${JSON.stringify(await response.json().catch(() => null))}`);
-    }
-    const data = await response.json();
-    if (!data.access_token) throw new Error('Failed to obtain access token');
-    this.accessToken = data.access_token as string;
-    return this.accessToken;
-  }
-
-  /**
-   * Upload a raw message into the mailbox with the given labels, refreshing an expired token once.
+   * Upload a raw message into the mailbox with the given labels.
    * Uses Gmail's upload endpoint, which takes messages with attachments of up to tens of MB.
    */
   private async insertRawMessage(raw: string, labelIds: string[]): Promise<number> {
@@ -112,16 +71,10 @@ export class EmailService {
       Buffer.from(raw),
       Buffer.from(`\r\n--${boundary}--`),
     ]);
-    const post = async (token: string) => fetch(
+    const response = await googleFetch(
       'https://gmail.googleapis.com/upload/gmail/v1/users/me/messages?uploadType=multipart&internalDateSource=dateHeader',
-      { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': `multipart/related; boundary=${boundary}` }, body }
+      { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body }
     );
-
-    let response = await post(await this.getAccessToken());
-    if (response.status === 401) {
-      this.accessToken = null;
-      response = await post(await this.getAccessToken());
-    }
     if (response.ok) {
       console.log('Demo placed in the demos inbox:', (await response.json()).id);
     } else {
