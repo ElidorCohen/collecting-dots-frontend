@@ -51,8 +51,7 @@ export function mapLabelArtists(rows: ArtistRow[]): LabelArtist[] {
       id, name, editorial, links,
       popularity: typeof row.popularity === "number" ? row.popularity : null,
       trackCount: typeof row.track_count === "number" ? row.track_count : null,
-      image: editorial ? "/media/artists/omri-seated-1920.webp" : externalUrl(row.image),
-      imageSet: editorial ? [640, 1280, 1920].map(width => `/media/artists/omri-seated-${width}.webp ${width}w`).join(", ") : undefined,
+      image: externalUrl(row.image),
     }]
   })
   // OMRI. leads; then whoever has the most tracks on the label playlist; equal counts go to the most
