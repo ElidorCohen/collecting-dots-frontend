@@ -4,6 +4,7 @@ import { useEffect, useRef, type MouseEvent } from "react"
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
+import { dotFlight } from "@/lib/dot-flight"
 import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowUp, ArrowUpRight } from "lucide-react"
 import styles from "./collecting-dots-footer.module.css"
@@ -47,12 +48,9 @@ export default function CollectingDotsFooter() {
       geometry.targetX = target.left - bounds.left + target.width / 2 - wordX
       geometry.targetY = target.top - bounds.top + target.height / 2; geometry.targetSize = target.width
       const originStage = sourceStage?.getBoundingClientRect(), sleeve = sourceSleeve?.getBoundingClientRect(), origin = source?.getBoundingClientRect()
-      // The sleeve frame is static; its animated cover may still be arriving during refresh. The flying dot lives
-      // in this stage, which rides directly below the Demos stage while it arrives, so its start is the sleeve's
-      // dot one Demos stage height up: both move with the page together and the dot never leaves the sleeve.
-      const above = geometry.above = originStage?.height ?? geometry.height
+      geometry.above = originStage?.height ?? geometry.height
       geometry.sourceX = originStage && sleeve ? sleeve.left - originStage.left + sleeve.width * SLEEVE_DOT.x : origin && originStage ? origin.left - originStage.left + origin.width / 2 : geometry.width * .79
-      geometry.sourceY = (originStage && sleeve ? sleeve.top - originStage.top + sleeve.width * SLEEVE_DOT.y - SLEEVE_DOT.lift : origin && originStage ? origin.top - originStage.top + origin.height / 2 : geometry.height * .52) - above
+      geometry.sourceY = (originStage && sleeve ? sleeve.top - originStage.top + sleeve.width * SLEEVE_DOT.y - SLEEVE_DOT.lift : origin && originStage ? origin.top - originStage.top + origin.height / 2 : geometry.height * .52)
       geometry.sourceSize = source?.offsetWidth || 16
     }
     const media = gsap.matchMedia()
@@ -62,7 +60,6 @@ export default function CollectingDotsFooter() {
       if (reduced) {
         gsap.set([matte, ...words, ...pieces, period, rule], { clearProps: "transform,opacity,visibility" })
         gsap.set(connector, { opacity: 0 }); stage.dataset.footerReady = "true"; enter.current = () => undefined
-        if (source) delete source.dataset.footerDeparted
         if (header) delete header.dataset.footerBridge
       } else {
         const clock = { progress: 0 }
@@ -70,8 +67,9 @@ export default function CollectingDotsFooter() {
         const word = words.map(node => ({ x: gsap.quickSetter(node, "x", "px"), opacity: gsap.quickSetter(node, "opacity") }))
         const piece = pieces.map(node => ({ y: gsap.quickSetter(node, "y", "px"), opacity: gsap.quickSetter(node, "opacity"), visibility: gsap.quickSetter(node, "visibility") }))
         const ruleScale = gsap.quickSetter(rule, "scaleX"), ruleOpacity = gsap.quickSetter(rule, "opacity")
-        const dotX = gsap.quickSetter(connector, "x", "px"), dotY = gsap.quickSetter(connector, "y", "px")
-        const dotScaleX = gsap.quickSetter(connector, "scaleX"), dotScaleY = gsap.quickSetter(connector, "scaleY"), dotOpacity = gsap.quickSetter(connector, "opacity"), periodOpacity = gsap.quickSetter(period, "opacity")
+        // Cross to the left only after the dark footer covers the coral backdrop.
+        const flight = dotFlight(geometry, [.96, .54, .74, .68], connector, source, period, "footerDeparted")
+        context.add(() => flight.dispose)
         const render = () => {
           const intro = clamp(clock.progress * geometry.range / geometry.intro)
           word.forEach((set, index) => {
@@ -83,23 +81,11 @@ export default function CollectingDotsFooter() {
             set.y(22 * (1 - smooth(t))); set.opacity(t); set.visibility(t > 0 ? "visible" : "hidden")
           })
           ruleScale(smooth((intro - .45) / .4)); ruleOpacity(clamp((intro - .4) / .25))
-          // The dot follows the scroll itself, not the smoothed clock, and it hands over from the sleeve at exactly the
-          // moment the Demos stage lets go and starts moving with the footer. That is read from where the footer is
-          // now, not from the trigger's start: Safari's bars change the window height without a refresh, which once
-          // started the handoff while Demos was still pinned and left the dot hanging inside the sleeve.
-          const arrival = clamp((geometry.above - (geometry.top - window.scrollY)) / geometry.intro)
-          // It rides on the sleeve for the first stretch, while Safari's bottom bar can still cover the footer's edge.
-          const t = clamp((arrival - .14) / .82), inverse = 1 - t
-          dotX(inverse ** 3 * geometry.sourceX + 3 * inverse ** 2 * t * geometry.width * .92 + 3 * inverse * t ** 2 * geometry.width * .57 + t ** 3 * geometry.targetX)
-          dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * (geometry.sourceY + geometry.height * .17) + 3 * inverse * t ** 2 * geometry.height * .24 + t ** 3 * geometry.targetY)
-          const scale = (geometry.sourceSize + (geometry.targetSize - geometry.sourceSize) * t) / 10
-          dotScaleX(scale); dotScaleY(scale); dotOpacity(arrival > 0 && t < 1 ? 1 : 0); periodOpacity(t >= 1 ? 1 : 0)
-          if (source) source.dataset.footerDeparted = String(arrival > 0)
           stage.dataset.footerReady = String(intro >= .99); stage.dataset.footerProgress = String(clock.progress)
           if (header) header.dataset.footerBridge = String(intro > 0 && intro < .63)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
-        const trigger = ScrollTrigger.create({ trigger: footer, start: "top bottom", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render, onUpdate: render })
+        const trigger = ScrollTrigger.create({ trigger: footer, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: () => { flight.refresh(); render() }, onUpdate: flight.update })
         enter.current = () => window.scrollTo({ top: geometry.top - geometry.height + geometry.intro, behavior: "instant" })
         focus = event => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) enter.current() }
         stage.addEventListener("focusin", focus); animation.progress(trigger.progress); render()
@@ -112,7 +98,6 @@ export default function CollectingDotsFooter() {
     void document.fonts.ready.then(schedule)
     return () => {
       disposed = true; cancelAnimationFrame(refreshFrame); observer.disconnect(); media.revert(); footer.style.removeProperty("height"); enter.current = () => undefined
-      if (source) delete source.dataset.footerDeparted
       if (header) { delete header.dataset.footerTone; delete header.dataset.footerBridge }
     }
   }, { scope: footerRef })
@@ -152,13 +137,11 @@ export default function CollectingDotsFooter() {
       <p className={styles.curator} data-footer-reveal>Independent music record label.<br /><span>Curated by OMRI.</span></p>
       <div className={styles.rule} ref={ruleRef} aria-hidden="true" />
       <div className={styles.content}>
-        <div className={styles.contact} data-footer-reveal><p>Keep in touch</p><a href="mailto:office@collectingdots.com" target="_blank" rel="noopener noreferrer">office@collectingdots.com<ArrowUpRight size={22} /></a></div>
+        <div className={styles.contact} data-footer-reveal><p>For all other enquiries</p><a href="mailto:office@collectingdots.com" target="_blank" rel="noopener noreferrer">office@collectingdots.com<ArrowUpRight size={22} /></a></div>
         <nav className={styles.links} aria-label="Follow Collecting Dots">{links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" data-footer-reveal><span>{link.label}<small>{link.detail}</small></span><ArrowUpRight size={19} /></a>)}</nav>
       </div>
       <div className={styles.colophon} data-footer-reveal><p>© 2025 Collecting Dots.<span>All rights reserved.</span></p><span className={styles.signoff}>Collecting Dots Records</span><a href="#top" onClick={returnToStart}>Back to the start<ArrowUp size={17} /></a></div>
     </div>
-    {/* Outside the clipped stage: while the footer arrives the dot starts on the Demos sleeve, above the stage's top
-        edge, and Safari clips it there. The footer's own box sits exactly where the stage does until it pins. */}
     <span className={styles.connector} ref={connectorRef} data-footer-connector aria-hidden="true" />
   </footer>
 }
