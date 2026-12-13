@@ -172,6 +172,10 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     let refreshFrame = 0
     let trigger: ScrollTrigger | undefined
     let renderCurrent: () => void = () => undefined
+    // True while ScrollTrigger re-measures: renders then are not where the page is
+    let refreshing = false
+    const refreshStart = () => { refreshing = true }, refreshEnd = () => { refreshing = false; renderCurrent() }
+    ScrollTrigger.addEventListener("refreshInit", refreshStart); ScrollTrigger.addEventListener("refresh", refreshEnd)
     const inMemory = () => window.matchMedia(TOUCH).matches
     const touchSmoothing = () => inMemory() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? TOUCH_SMOOTHING : 0
     const frameUrl = (folder: string) => (index: number) => `${folder}/f${String(index + 1).padStart(3, "0")}.webp`
@@ -199,6 +203,10 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     }), portraitIntro && portraitCanvas ? createScrollFrames(portraitCanvas, {
       count: PORTRAIT_FRAME_COUNT,
       url: frameUrl(PORTRAIT_FRAMES),
+      // The first scrolls turn OMRI's head and gather the dots at his hand (about four seconds): those frames
+      // arrive one by one right after the first pass, before the rest of the film gets finer
+      opening: 96,
+      onOpening: () => preloadFilm(),
       smoothing: touchSmoothing,
       onReady: ready => { setPortraitFramesReady(ready); if (ready) setMotionError(false) },
       onError: () => setMotionError(true),
@@ -227,8 +235,9 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       if (disposed) return
       if (!portraitIntro || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { preloadFilm(); return }
       portraitScrubber.preload()
-      // The film follows once the portrait can play through, or after a short head start.
-      // (Phone frames load in passes, so the head start alone sets the film going there.)
+      // The film follows once the portrait can play through, or after a short head start. Phone frames instead
+      // wait for OMRI's opening frames (onOpening), so the first scrolls never share the connection.
+      if (portraitScrubber.usesFrames()) { preloadTimer = window.setTimeout(preloadFilm, 8000); return }
       portraitVideo.addEventListener("canplaythrough", preloadFilm, { once: true })
       preloadTimer = window.setTimeout(preloadFilm, 2500)
     }
@@ -238,6 +247,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       else preloadTimer = window.setTimeout(preloadMedia, 200)
     }
     if (!connection?.saveData && !/2g/.test(connection?.effectiveType ?? "")) {
+      // On phones OMRI's frames are the first thing the finger moves, so they start now, not after the page load
+      if (portraitIntro && portraitScrubber.usesFrames() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) portraitScrubber.preload()
       if (document.readyState === "complete") schedulePreload()
       else window.addEventListener("load", schedulePreload, { once: true })
     }
@@ -504,8 +515,11 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         stage.dataset.seedReady = String(!reduced)
         if (path !== lastPath) { revealRef.current?.setAttribute("d", path); lastPath = path }
         const onScreen = trigger ? window.scrollY < trigger.end + height : progress < 1
-        portraitScrubber.setProgress(motion, portraitIntro && !reduced && progress > 0.012 && onScreen)
-        filmScrubber.setProgress(clock.film, (!portraitIntro || progress > 0.2) && onScreen)
+        // Loading follows where the page really is: a refresh briefly renders the timeline at its end, which used
+        // to start all of the film's frames at once, competing with OMRI's frames on the very first scrolls
+        const settled = !refreshing
+        portraitScrubber.setProgress(motion, settled && portraitIntro && !reduced && progress > 0.012 && onScreen)
+        filmScrubber.setProgress(clock.film, settled && (!portraitIntro || progress > 0.2) && onScreen)
       }
       renderCurrent = render
       // A single direct-scrub owner. No play(), inertial catch-up, snapping, or second clock.
@@ -635,7 +649,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     })
     const refresh = () => {
       refreshFrame = 0
-      if (!disposed) { measure(); trigger?.refresh(); renderCurrent() }
+      if (!disposed) { measure(); refreshing = true; trigger?.refresh(); refreshing = false; renderCurrent() }
     }
     const scheduleRefresh = () => { if (!refreshFrame && !disposed) refreshFrame = window.requestAnimationFrame(refresh) }
     const updateFraming = () => { filmScrubber.refreshSource(); scheduleRefresh() }
@@ -659,6 +673,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       document.removeEventListener("visibilitychange", scheduleRefresh)
       window.removeEventListener("load", schedulePreload)
       portraitVideo.removeEventListener("canplaythrough", preloadFilm)
+      ScrollTrigger.removeEventListener("refreshInit", refreshStart); ScrollTrigger.removeEventListener("refresh", refreshEnd)
       window.clearTimeout(preloadTimer)
       if (idleHandle) window.cancelIdleCallback?.(idleHandle)
       liquid?.dispose()

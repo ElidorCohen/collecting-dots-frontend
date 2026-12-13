@@ -7,8 +7,13 @@
  */
 export function createScrollFrames(
   canvas: HTMLCanvasElement,
-  { count, url, onReady, onError, smoothing = () => 0 }: {
+  { count, url, onReady, onError, smoothing = () => 0, opening = 0, onOpening }: {
     count: number
+    /** Frames at the very start loaded in full right after the first pass: the first scroll lands there, usually
+     *  before the later passes are in, and a coarse opening holds one picture and then jumps. */
+    opening?: number
+    /** Called once the first pass and the opening frames are in (or the load has run out). */
+    onOpening?: () => void
     /** The address of frame i (0-based). */
     url: (index: number) => string
     onReady: (ready: boolean) => void; onError: () => void
@@ -29,10 +34,14 @@ export function createScrollFrames(
     for (const stride of [16, 8, 4, 2, 1]) {
       for (let i = 0; i < count; i += stride) if (!seen.has(i)) { seen.add(i); list.push(i) }
       if (!seen.has(count - 1)) { seen.add(count - 1); list.push(count - 1) }
+      if (stride === 16) for (let i = 0; i < Math.min(opening, count); i++) if (!seen.has(i)) { seen.add(i); list.push(i) }
     }
     return list
   })()
   const firstPass = Math.ceil(count / 16) + 1
+  const openingDone = order.findIndex((index, position) => position >= firstPass && index >= opening) // first index past the opening
+  let openingCalled = false
+  const openingReached = () => { if (!openingCalled) { openingCalled = true; onOpening?.() } }
 
   const nearest = (target: number) => {
     for (let offset = 0; offset < count; offset++) {
@@ -92,6 +101,7 @@ export function createScrollFrames(
         if (ok) images[index] = image
         else if (index === 0) failedFirst = true
         loaded++
+        if (loaded >= (openingDone < 0 ? order.length : openingDone)) openingReached()
         // The film shows once its first pass is in: from then on every scroll position has a frame close by
         if (!ready && (loaded >= firstPass || next >= order.length)) {
           if (failedFirst && !images.some(Boolean)) { onReady(false); onError(); return }
