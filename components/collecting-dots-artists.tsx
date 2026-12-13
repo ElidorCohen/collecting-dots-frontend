@@ -13,6 +13,9 @@ import styles from "./collecting-dots-artists.module.css"
 gsap.registerPlugin(useGSAP, ScrollTrigger)
 
 // The roster rises with the scroll at nearly the same pace (a touch faster, so 43 artists don't take forever)
+// The wall follows the finger exactly. The other sections ease behind a touch scroll (sectionScrub), but here the
+// cards are what the finger is moving: a delay reads as lag while dragging and as a wobble after a flick settles.
+const artistScrub = () => { sectionScrub(); return true as const }
 const ARTIST_SCROLL_RATIO = .82
 // Every other column starts lower by this share of a card and catches up by the end, so the columns drift
 // past each other at slightly different speeds
@@ -325,6 +328,7 @@ export default function CollectingDotsArtists() {
     if (!section || !stage || !panel || !heading || !period || !connector || !index || !identity || !portrait || !viewport || !track) return
     const header = document.querySelector<HTMLElement>("[data-story-header]")
     const source = document.querySelector<HTMLElement>("[data-release-handoff-dot]")
+    const rail = stage.querySelector<HTMLElement>("[data-artist-rail]")
     const geometry = { width: 1, height: 1, range: 1, intro: 1, travel: 0, fullTravel: 0, columns: 1, lag: 0, view: 1, top: 0, above: 1, sourceSize: 10, sourceX: 0, sourceY: 0, targetX: 0, targetY: 0, targetSize: 10, headerHeight: 80 }
     let disposed = false, frame = 0, reduced = false
     let cards: HTMLElement[] = [], tops: number[] = [], heights: number[] = [], lagged: ((value: number) => void)[] = []
@@ -380,7 +384,8 @@ export default function CollectingDotsArtists() {
       for (let index = first; index < cards.length; index++) if (visible(index)) last = index
       const next = { start: first, end: cards.length ? last + 1 : 0, atStart: travelled <= 1, atEnd: travelled >= geometry.travel - 1 }
       setRange(previous => previous.start === next.start && previous.end === next.end && previous.atStart === next.atStart && previous.atEnd === next.atEnd ? previous : next)
-      stage.style.setProperty("--artist-travel", String(geometry.travel ? travelled / geometry.travel : 0))
+      // On the rail itself: a custom property on the stage would restyle every portrait on every frame
+      rail?.style.setProperty("--artist-travel", String(geometry.travel ? travelled / geometry.travel : 0))
     }
     const media = gsap.matchMedia()
     media.add({ reduced: "(prefers-reduced-motion: reduce)", standard: "(prefers-reduced-motion: no-preference)" }, context => {
@@ -433,13 +438,12 @@ export default function CollectingDotsArtists() {
         const lag = geometry.lag * (1 - progress)
         lagged.forEach(set => set(lag))
         updateRange(travelled, progress)
-        stage.dataset.artistProgress = String(clock.progress)
-        stage.dataset.artistTravel = String(travelled)
-        if (header) header.dataset.artistBridge = String(reveal > 0 && reveal < 1)
+        const bridge = String(reveal > 0 && reveal < 1)
+        if (header && header.dataset.artistBridge !== bridge) header.dataset.artistBridge = bridge
       }
       renderCurrent = render
       const animation = gsap.to(clock, { progress: 1, duration: 1, ease: "none", paused: true, onUpdate: render })
-      const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, scrub: sectionScrub(), animation,
+      const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, scrub: artistScrub(), animation,
         onRefreshInit: measure, onRefresh: () => { flight.refresh(); render() }, onUpdate: flight.update,
       })
       ScrollTrigger.create({ trigger: section,
@@ -512,7 +516,7 @@ export default function CollectingDotsArtists() {
           </div>
           <div className={styles.footer} ref={identityRef}>
             <p className={styles.collectionCount}>{artists.length} artists<span>One collection.</span></p>
-            <div className={styles.railProgress} aria-hidden="true"><span /></div>
+            <div className={styles.railProgress} data-artist-rail aria-hidden="true"><span /></div>
             <div className={styles.pagination}><p role="status">{shown.length ? `${String(range.start + 1).padStart(2, "0")}—${String(Math.min(shown.length, range.end)).padStart(2, "0")} / ${String(searching ? filtered.length : artists.length).padStart(2, "0")}` : "00 / 00"}</p><div><button disabled={range.atStart} onClick={() => moveGallery.current(-1)} aria-label="Previous artists"><ArrowUp size={19} /></button><button disabled={range.atEnd || !filtered.length} onClick={() => moveGallery.current(1)} aria-label="More artists"><ArrowDown size={19} /></button></div></div>
           </div>
         </div>
