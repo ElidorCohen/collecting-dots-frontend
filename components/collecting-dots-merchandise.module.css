@@ -27,8 +27,9 @@
 
 .title {
   place-self: center;
-  font: 400 28px/1 var(--font-bn-bobbie-sans), sans-serif;
-  letter-spacing: -.04em;
+  /* The same chapter title as Releases, Artists and Events */
+  font: 400 var(--chapter-title)/.86 var(--font-bn-bobbie-sans), sans-serif;
+  letter-spacing: -.045em;
   text-transform: uppercase;
 }
 
@@ -36,7 +37,7 @@
   border-radius: 50%;
   background: var(--coral);
 }
-.dot { display: inline-block; width: .23em; height: .23em; margin-left: .04em; }
+.dot { display: inline-block; width: .14em; height: .14em; margin-left: .015em; }
 .dot[data-demo-departed="true"] { visibility: hidden; }
 .connector {
   position: absolute;
@@ -79,13 +80,22 @@
   max-width: 100%;
   min-height: 0;
   background: var(--paper);
+  /* Vertical drags scroll the page; sideways ones reach the swipe */
+  touch-action: pan-y;
 }
 .photo img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   mix-blend-mode: multiply;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
+.photo img[data-from] { animation: merchPhotoIn .32s cubic-bezier(.2, .7, .2, 1) both; }
+.photo img[data-from="left"] { --from: -22px; }
+.photo img[data-from="right"] { --from: 22px; }
+@keyframes merchPhotoIn { from { opacity: 0; transform: translateX(var(--from)); } }
 .stage button, .shop {
   display: inline-flex;
   justify-content: center;
@@ -93,7 +103,7 @@
   cursor: pointer;
   border-radius: 100px;
 }
-.stage[data-merch-ready="true"] :is(button, a) { pointer-events: auto; }
+.stage[data-merch-ready="true"] :is(button, a, .photo) { pointer-events: auto; }
 .stage :focus-visible { outline: 2px solid #c9422c; outline-offset: 3px; }
 .angle {
   position: absolute;
@@ -142,13 +152,11 @@
 @media (max-width: 699px) {
   :global(html[data-svh-740]) .stage { --gap: 2svh; padding-top: 82px; }
   :global(html[data-svh-680]) .stage { --gap: 1.6svh; --control: 46px; padding-top: 76px; }
-  :global(html[data-svh-680]) .title { font-size: 23px; }
   :global(html[data-svh-680]) .details h3 { font-size: 29px; }
 }
 
 @media (min-width: 700px) {
   .stage { --gap: 2svh; --control: 56px; padding-block: 6svh max(90px, 11svh); }
-  .title { font-size: 36px; }
   .content { width: min(86vw, 94svh); }
   .previous, .next { grid-row: 1; }
   .photo { grid-column: 2; }
@@ -156,6 +164,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .photo img[data-from] { animation: none; }
   .stage { position: relative; }
   .connector { display: none; }
 

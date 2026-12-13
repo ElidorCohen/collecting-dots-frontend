@@ -13,6 +13,7 @@ gsap.registerPlugin(useGSAP, ScrollTrigger)
 const clamp = gsap.utils.clamp(0, 1)
 const smooth = (value: number) => { const t = clamp(value); return t * t * (3 - 2 * t) }
 const numberLabel = (n: number) => String(n).padStart(2, "0")
+const PHOTO_SIZES = "(max-width: 699px) 92vw, min(75vw, 65vh)"
 // Shopify image links accept a width; anything else is used as it is
 function sized(src: string, width: number) {
   try { const url = new URL(src); if (url.hostname !== "cdn.shopify.com" && !url.pathname.includes("/cdn/shop/")) return src; url.searchParams.set("width", String(width)); return url.href } catch { return src }
@@ -38,10 +39,45 @@ export default function CollectingDotsMerchandise() {
   const product = products[selected]
   const image = product.images[view]
   const multiple = products.length > 1
-  function browse(direction: number) {
-    setSelected(index => (index + direction + products.length) % products.length)
+  // Which way the last change went: the new photo slides in from that side
+  const [direction, setDirection] = useState(0)
+  function browse(step: number) {
+    setDirection(step)
+    setSelected(index => (index + step + products.length) % products.length)
     setView(0)
   }
+  // A sideways swipe on the photo browses; a mostly vertical one is left to the page scroll
+  const swipe = useRef<{ x: number; y: number; id: number } | null>(null)
+  function swipeStart(event: React.PointerEvent) {
+    if (event.pointerType === "mouse" || !multiple) return
+    swipe.current = { x: event.clientX, y: event.clientY, id: event.pointerId }
+  }
+  function swipeEnd(event: React.PointerEvent) {
+    const start = swipe.current; swipe.current = null
+    if (!start || start.id !== event.pointerId) return
+    const dx = event.clientX - start.x, dy = event.clientY - start.y
+    if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.4) browse(dx < 0 ? 1 : -1)
+  }
+
+  // Once the section is close, the photos a tap away (both neighbours and this piece's other angles) load ahead,
+  // so browsing never shows an empty frame on a phone connection
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const section = sectionRef.current
+    if (!section || near) return
+    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setNear(true) }, { rootMargin: "150% 0px" })
+    observer.observe(section)
+    return () => observer.disconnect()
+  }, [near])
+  useEffect(() => {
+    if (!near) return
+    const count = products.length
+    const ahead = [products[(selected + 1) % count].images[0], products[(selected - 1 + count) % count].images[0], ...products[selected].images]
+    ahead.filter(Boolean).forEach(photo => {
+      const loader = new Image()
+      loader.decoding = "async"; loader.sizes = PHOTO_SIZES; loader.srcset = imageSet(photo); loader.src = photo.src
+    })
+  }, [near, selected, products])
 
   useGSAP(() => {
     const section = sectionRef.current, stage = stageRef.current, content = contentRef.current
@@ -154,13 +190,14 @@ export default function CollectingDotsMerchandise() {
         {multiple && <span className={styles.count}>{numberLabel(selected + 1)} / {numberLabel(products.length)}</span>}
       </h2>
       <div className={styles.content} ref={contentRef}>
-        <div className={styles.photo} style={{ aspectRatio: `${image.width} / ${image.height}` }}>
-          <img src={image.src} srcSet={imageSet(image)}
-            sizes="(max-width: 699px) 92vw, min(75vw, 65vh)"
+        <div className={styles.photo} style={{ aspectRatio: `${image.width} / ${image.height}` }}
+          onPointerDown={swipeStart} onPointerUp={swipeEnd} onPointerCancel={() => { swipe.current = null }}>
+          <img key={`${product.id}-${view}`} data-from={direction > 0 ? "right" : direction < 0 ? "left" : undefined} src={image.src} srcSet={imageSet(image)}
+            sizes={PHOTO_SIZES}
             width={image.width} height={image.height} alt={`${product.shortName} — ${image.label}`}
             loading="lazy" decoding="async" draggable={false} />
           {product.images.length > 1 && (
-            <button className={styles.angle} onClick={() => setView((view + 1) % product.images.length)}
+            <button className={styles.angle} onClick={() => { setDirection(1); setView((view + 1) % product.images.length) }}
               aria-label={`Next photo of ${product.shortName}, showing ${image.label} (${view + 1} of ${product.images.length})`}>
               <Images size={17} />{view + 1}/{product.images.length}
             </button>
