@@ -344,9 +344,11 @@ export default function CollectingDotsArtists() {
       // Keep the document's scroll budget stable while filtering the roster.
       const rows = Math.ceil((Math.min(artists.length, wallLimit(geometry.columns)) + (artists.length > SMALLEST_WALL ? 1 : 0)) / geometry.columns)
       geometry.fullTravel = Math.max(0, rows * (cardHeight + rowGap) - rowGap + padding + geometry.lag - geometry.view)
-      geometry.intro = geometry.height * .9
+      // The panel arrives with the page itself: the section follows Releases in the normal flow, so the
+      // browser scrolls it up over one screen height (the intro) before its stage pins. Nothing chases the finger.
+      geometry.intro = geometry.height
       geometry.range = geometry.intro + geometry.fullTravel * ARTIST_SCROLL_RATIO + geometry.height * .2
-      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range}px`
+      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range - geometry.intro}px`
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       const ruler = document.querySelector<HTMLElement>("#releases [data-release-ruler]")
       const releaseStage = ruler?.closest("section")?.firstElementChild
@@ -393,14 +395,13 @@ export default function CollectingDotsArtists() {
         return
       }
       const clock = { progress: 0 }
-      gsap.set(panel, { clipPath: "none", y: geometry.height })
+      gsap.set(panel, { clipPath: "none", y: 0 })
       gsap.set([heading, index, identity, portrait], { opacity: 0 })
       gsap.set([heading, index], { x: 0 })
       gsap.set(portrait, { x: 0, y: 0, rotation: 0, scale: 1 })
       gsap.set(track, { y: 0, x: 0 })
       gsap.set(connector, { x: 0, y: 0, opacity: 0, scale: 1 })
       gsap.set(period, { opacity: 0 })
-      const panelY = gsap.quickSetter(panel, "y", "px")
       const headingX = gsap.quickSetter(heading, "x", "px"), headingOpacity = gsap.quickSetter(heading, "opacity")
       const indexX = gsap.quickSetter(index, "x", "px"), indexOpacity = gsap.quickSetter(index, "opacity")
       const identityOpacity = gsap.quickSetter(identity, "opacity")
@@ -413,11 +414,10 @@ export default function CollectingDotsArtists() {
       const travelAt = () => travelProgress() * geometry.travel
       const goTo = (offset: number) => {
         const progress = geometry.travel ? clamp(offset / geometry.travel) : 0
-        window.scrollTo({ top: geometry.top + geometry.intro + progress * geometry.fullTravel * ARTIST_SCROLL_RATIO, behavior: "instant" })
+        window.scrollTo({ top: geometry.top + progress * geometry.fullTravel * ARTIST_SCROLL_RATIO, behavior: "instant" })
       }
       const render = () => {
         const reveal = clamp(clock.progress * geometry.range / geometry.intro)
-        panelY(geometry.height * (1 - reveal))
         const titleProgress = clamp(reveal / .25)
         headingX(-36 * (1 - titleProgress)); headingOpacity(titleProgress)
         const indexProgress = clamp((reveal - .12) / .5)
@@ -444,11 +444,11 @@ export default function CollectingDotsArtists() {
       }
       renderCurrent = render
       const animation = gsap.to(clock, { progress: 1, duration: 1, ease: "none", paused: true, onUpdate: render })
-      const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, scrub: sectionScrub(), animation,
+      const trigger = ScrollTrigger.create({ trigger: section, start: "top bottom", end: () => `+=${geometry.range}`, scrub: sectionScrub(), animation,
         onRefreshInit: measure, onRefresh: render, onToggle: render,
       })
       ScrollTrigger.create({ trigger: section,
-        start: () => geometry.top + geometry.intro * (1 - geometry.headerHeight / 2 / geometry.height),
+        start: () => `top top+=${geometry.headerHeight / 2}`,
         end: () => `bottom top+=${geometry.headerHeight / 2}`,
         onToggle: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },
         onRefresh: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },

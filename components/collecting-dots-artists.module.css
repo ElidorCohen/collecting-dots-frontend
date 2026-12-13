@@ -1,4 +1,4 @@
-.section { --paper: #e9e5dc; --ink: #20221d; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 20; height: 225svh; margin-top: -100svh; scroll-margin-top: -90svh; color: var(--ink); pointer-events: none; }
+.section { --paper: #e9e5dc; --ink: #20221d; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 20; height: 225svh; color: var(--ink); pointer-events: none; }
 /* The section overlaps the end of Releases while its panel is still below the screen: only the panel takes clicks */
 .stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
 .panel { --field-x: 50; --field-y: 50; position: absolute; inset: 0; pointer-events: auto; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr) auto; gap: 26px 6%; padding: clamp(96px, 12svh, 124px) var(--gutter) 26px; background: var(--paper); clip-path: inset(100% 0 0 0); isolation: isolate; }
@@ -116,7 +116,7 @@
 .pagination button:disabled { opacity: .3; }
 .monogram { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font: 400 clamp(40px, 7vw, 110px)/1 var(--font-bn-bobbie-sans), sans-serif; }
 .monogram > span { color: var(--orange); }
-.connector { position: absolute; z-index: 5; left: -5px; top: -5px; width: 10px; height: 10px; display: block; background: var(--orange); border-radius: 50%; opacity: 0; pointer-events: none; }
+.connector { position: fixed; z-index: 5; left: -5px; top: -5px; width: 10px; height: 10px; display: block; background: var(--orange); border-radius: 50%; opacity: 0; pointer-events: none; }
 .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; font: 12px/1.4 var(--font-label), sans-serif; text-align: center; }
 .empty button { text-decoration: underline; text-underline-offset: 3px; min-height: 44px; }
 .section :focus-visible, .detailDialog :focus-visible { outline: 2px solid #fa553c; outline-offset: 5px; }
