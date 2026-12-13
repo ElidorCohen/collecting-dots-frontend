@@ -3,6 +3,7 @@
 .stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
 .panel { --field-x: 50; --field-y: 50; position: absolute; inset: 0; pointer-events: auto; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr) auto; gap: 26px 6%; padding: clamp(96px, 12svh, 124px) var(--gutter) 26px; background: var(--paper); clip-path: inset(100% 0 0 0); isolation: isolate; }
 .heading, .index, .gallery, .footer { position: relative; z-index: 1; min-width: 0; }
+.top { display: contents; }
 .heading { grid-column: 1; }
 .kicker { margin: 0 0 16px; font: 12px/1.3 var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .025em; }
 .kicker::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--orange); margin-right: 10px; vertical-align: 1px; }
@@ -238,6 +239,34 @@
   :global(html[data-svh-700]) .kicker { margin-bottom: 8px; }
   :global(html[data-svh-700]) .detailImage { width: min(47vw, 24dvh); top: 68px; left: calc((100vw - min(47vw, 24dvh)) / 2); }
   :global(html[data-svh-700]) .detailContent { top: calc(86px + min(62.667vw, 32dvh)); max-height: calc(100dvh - 92px - min(62.667vw, 32dvh)); }
+}
+/* Phones: the page itself scrolls the cards (moving them from code fell a frame behind the finger whenever the
+   phone was busy). The title and search stay at the top and the counter at the bottom, and the stage holds
+   still once its end reaches the bottom of the screen, while the Events doors close over it. Its length and
+   that hold come from the code (section height and sticky top). It reaches the bottom of the screen with
+   Safari's bar hidden (lvh), so no strip of page shows under it then; with the bar shown the counter still
+   sits above the bar, and the wall keeps that difference as room below its last row. */
+@media (max-width: 699px) and (prefers-reduced-motion: no-preference) {
+  .section { height: auto; }
+  .stage { height: auto; min-height: 100lvh; }
+  .panel { position: relative; inset: auto; display: flex; flex-direction: column; gap: 0; min-height: 100lvh; padding: 0 24px; }
+  .top { position: sticky; top: 0; z-index: 3; display: block; padding: 88px 0 12px; background: var(--paper); }
+  .top::after, .footer::before { content: ''; position: absolute; left: 0; right: 0; height: 22px; pointer-events: none; }
+  .top::after { top: 100%; background: linear-gradient(var(--paper), rgb(233 229 220 / 0)); }
+  .index { height: 44px; margin-top: 18px; }
+  .gallery { flex: 1 0 auto; }
+  .galleryViewport { height: auto; overflow: visible; mask-image: none; }
+  .roster { padding-top: 22px; padding-bottom: calc(40px + 100lvh - 100svh); will-change: auto; }
+  .artistCard { will-change: auto; }
+  .empty { inset: 0 0 auto; padding-top: 16svh; }
+  .footer { position: sticky; bottom: 0; z-index: 3; min-height: calc(70px + var(--dock-space)); padding-bottom: calc(18px + var(--dock-space)); background: var(--paper); }
+  .footer > * { opacity: var(--artist-reveal, 1); }
+  .footer::before { bottom: calc(100% + 1px); background: linear-gradient(rgb(233 229 220 / 0), var(--paper)); }
+  .atmosphere { display: none; }
+  :global(html[data-svh-700]) .panel { padding: 0 24px; }
+  :global(html[data-svh-700]) .top { padding-top: 76px; padding-bottom: 8px; }
+  :global(html[data-svh-700]) .index { margin-top: 12px; }
+  :global(html[data-svh-700]) .footer { min-height: calc(64px + var(--dock-space)); padding-bottom: calc(12px + var(--dock-space)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .section { height: auto; margin-top: 0; scroll-margin-top: 0; background: var(--paper); }

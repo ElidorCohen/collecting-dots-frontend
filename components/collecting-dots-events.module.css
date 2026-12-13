@@ -171,6 +171,13 @@
   :global(html[data-svh-740]) .detailsButton { width: calc(100% - 32px); margin-inline: 16px; min-height: 38px; }
   :global(html[data-svh-740]) .footer { bottom: calc(12px + var(--dock-space)); padding-top: 8px; gap: 6px 12px; }
 }
+/* Phones: the stage is one small screen tall (Safari's bar shown), so its layout never jumps as the bar comes
+   and goes. With the bar hidden the screen is taller: the photographs and the dark fill reach on to the very
+   bottom instead of leaving a strip of the page above showing under the doors. */
+@media (max-width: 699px) and (prefers-reduced-motion: no-preference) {
+  .stage { overflow: visible; clip-path: inset(0 0 calc(100svh - 100lvh) 0); }
+  .dark, .photoLeft, .photoRight, .shade { bottom: calc(100svh - 100lvh); }
+}
 @media (prefers-reduced-motion: reduce) {
   .section { margin-top: 0; scroll-margin-top: 0; background: var(--ink); }
   .stage { position: relative; height: auto; min-height: 100svh; pointer-events: auto; padding: 100px var(--gutter) 26px; }

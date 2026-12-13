@@ -111,6 +111,12 @@
   .recordHeading { margin-top: 12px; }
   .footer { padding-top: 10px; }
 }
+/* Phones: with Safari's bar hidden the screen is taller than the stage; the panel's ink reaches on to the very
+   bottom instead of a black strip showing under it (the layout itself stays one small screen tall) */
+@media (max-width: 699px) and (prefers-reduced-motion: no-preference) {
+  .stage { overflow: visible; clip-path: inset(0 0 calc(100svh - 100lvh) 0); }
+  .panel { box-shadow: 0 calc(100lvh - 100svh) 0 var(--ink); }
+}
 @media (prefers-reduced-motion: reduce) {
   .section { margin-top: 0; scroll-margin-top: 0; background: var(--ink); }
   .stage { position: relative; height: auto; overflow: hidden; }

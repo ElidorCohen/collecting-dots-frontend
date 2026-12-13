@@ -96,7 +96,10 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       // Events plays its entrance over a still Artists stage (lib/section-overlap): the two photographs close
       // in from the sides like doors, then the ticket rises onto the settled picture. Both stages are CSS
       // sticky, so the browser holds them still under the finger; only the doors and the ticket are animated.
-      geometry.above = artists?.querySelector<HTMLElement>("[data-artist-stage]")?.offsetHeight || geometry.height
+      // On phones the Artists stage is as long as its wall and holds still once its end meets the bottom of the
+      // screen; it says how far before its end that hold begins (data-hold-above)
+      const artistStage = artists?.querySelector<HTMLElement>("[data-artist-stage]")
+      geometry.above = Number(artistStage?.dataset.holdAbove) || artistStage?.offsetHeight || geometry.height
       geometry.intro = geometry.height * .78; geometry.step = geometry.height * .72
       geometry.range = geometry.intro + Math.max(0, tickets.length - 1) * geometry.step + geometry.height * .16
       // Plus the hold Archive asks for, so this stage stays pinned while Archive opens over it
@@ -108,7 +111,10 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       const origin = source?.getBoundingClientRect(), sourceStage = source?.closest("section")?.querySelector("[data-artist-stage]")?.getBoundingClientRect()
       const sourceHeading = source?.closest<HTMLElement>("[data-artist-heading]"), sourcePanel = source?.closest<HTMLElement>("[data-artist-panel]")
       geometry.sourceX = origin && sourceStage ? origin.left - sourceStage.left + origin.width / 2 - (sourceHeading ? Number(gsap.getProperty(sourceHeading, "x")) || 0 : 0) : geometry.width * .3
-      geometry.sourceY = (origin && sourceStage ? origin.top - sourceStage.top + origin.height / 2 - (sourcePanel ? Number(gsap.getProperty(sourcePanel, "y")) || 0 : 0) : geometry.height * .2)
+      // There its title block stays at the top of the screen: the dot leaves from where it sits in that block
+      const sourceTop = artistStage?.dataset.holdAbove ? source?.closest<HTMLElement>("[data-artist-top]")?.getBoundingClientRect() : undefined
+      geometry.sourceY = origin && sourceTop ? origin.top - sourceTop.top + origin.height / 2
+        : (origin && sourceStage ? origin.top - sourceStage.top + origin.height / 2 - (sourcePanel ? Number(gsap.getProperty(sourcePanel, "y")) || 0 : 0) : geometry.height * .2)
       geometry.sourceSize = origin?.width || 10
       const target = period.getBoundingClientRect(), bounds = stage.getBoundingClientRect()
       geometry.targetX = target.left - bounds.left + target.width / 2

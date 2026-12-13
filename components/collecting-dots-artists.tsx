@@ -270,6 +270,8 @@ export default function CollectingDotsArtists() {
   const trackRef = useRef<HTMLUListElement>(null)
   const galleryViewportRef = useRef<HTMLDivElement>(null)
   const moveGallery = useRef<(direction: number) => void>(() => undefined)
+  // Phones: re-measure the wall and bring its start back into view when the search changes it
+  const searchChanged = useRef<() => void>(() => undefined)
   const [range, setRange] = useState({ start: 0, end: 4, atStart: true, atEnd: false })
   const [loadKey, setLoadKey] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -303,6 +305,13 @@ export default function CollectingDotsArtists() {
     return () => { body.style.overflow = original.overflow; body.style.paddingRight = original.paddingRight }
   }, [rosterOpen])
 
+  const searched = useRef(query)
+  useEffect(() => {
+    if (searched.current === query) return
+    searched.current = query
+    searchChanged.current()
+  }, [query])
+
   function openRoster() { setRosterQuery(""); rosterRef.current?.showModal(); rosterRef.current?.scrollTo(0, 0); setRosterOpen(true) }
 
 
@@ -329,12 +338,18 @@ export default function CollectingDotsArtists() {
     const header = document.querySelector<HTMLElement>("[data-story-header]")
     const source = document.querySelector<HTMLElement>("[data-release-handoff-dot]")
     const rail = stage.querySelector<HTMLElement>("[data-artist-rail]")
+    const top = stage.querySelector<HTMLElement>("[data-artist-top]")
+    // The small and large viewports (Safari's bar shown and hidden), for the phone layout
+    const probe = document.createElement("div")
+    probe.style.cssText = "position:absolute;top:0;left:0;width:0;height:100svh;visibility:hidden;pointer-events:none"
+    section.append(probe)
     const geometry = { width: 1, height: 1, range: 1, intro: 1, travel: 0, fullTravel: 0, columns: 1, lag: 0, view: 1, top: 0, above: 1, sourceSize: 10, sourceX: 0, sourceY: 0, targetX: 0, targetY: 0, targetSize: 10, headerHeight: 80 }
-    let disposed = false, frame = 0, reduced = false
+    let disposed = false, frame = 0, reduced = false, native = false
     let cards: HTMLElement[] = [], tops: number[] = [], heights: number[] = [], lagged: ((value: number) => void)[] = []
     let renderCurrent: () => void = () => undefined
     const measure = () => {
-      geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
+      geometry.width = stage.clientWidth
+      probe.style.height = "100svh"; geometry.height = native ? probe.offsetHeight : stage.clientHeight
       geometry.headerHeight = header?.offsetHeight || 80
       // Cards the layout hides (past the wall's selection) take no part
       cards = Array.from(track.querySelectorAll<HTMLElement>("[data-artist-card]")).filter(card => card.offsetParent !== null)
@@ -354,8 +369,24 @@ export default function CollectingDotsArtists() {
       // browser scrolls it up over one screen height (the intro) before its stage pins. Nothing chases the finger.
       geometry.intro = geometry.height
       geometry.range = geometry.intro + geometry.fullTravel * ARTIST_SCROLL_RATIO + geometry.height * .2
-      // Plus the hold Events asks for: the stage stays pinned while the Events doors close over it
-      section.style.height = reduced ? "auto" : `calc(${geometry.height + geometry.range - geometry.intro}px + var(--next-hold, 0px))`
+      if (native) {
+        // Phones: the page scrolls the wall itself. Every other column sits lower by a fixed share of a card,
+        // and the wall keeps the length of the whole selection while a search shows fewer cards.
+        lagged = []
+        cards.forEach((card, index) => gsap.set(card, { y: index % geometry.columns % 2 ? geometry.lag : 0 }))
+        track.style.minHeight = `${rows * (cardHeight + rowGap) - rowGap + padding + geometry.lag}px`
+        // The stage scrolls up until its end meets the bottom of the screen (Safari's bar hidden), then holds
+        // still there for the Events doors; Events starts them when that hold begins (data-hold-above)
+        probe.style.height = "100lvh"
+        const large = probe.offsetHeight, length = stage.offsetHeight
+        stage.style.top = `${large - length}px`
+        stage.dataset.holdAbove = String(large)
+        section.style.height = `calc(${length}px + var(--next-hold, 0px))`
+      } else {
+        track.style.removeProperty("min-height"); stage.style.removeProperty("top"); delete stage.dataset.holdAbove
+        // Plus the hold Events asks for: the stage stays pinned while the Events doors close over it
+        section.style.height = reduced ? "auto" : `calc(${geometry.height + geometry.range - geometry.intro}px + var(--next-hold, 0px))`
+      }
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       const release = source?.closest<HTMLElement>("[data-release-stage]")
       const masthead = source?.closest<HTMLElement>("[data-release-heading]")
@@ -366,11 +397,13 @@ export default function CollectingDotsArtists() {
       geometry.sourceSize = origin?.width || 10
       const dot = period.getBoundingClientRect(), bounds = stage.getBoundingClientRect()
       geometry.targetX = dot.left - bounds.left + dot.width / 2 - Number(gsap.getProperty(heading, "x"))
-      geometry.targetY = dot.top - bounds.top + dot.height / 2 - Number(gsap.getProperty(panel, "y"))
+      // On phones the title block stays at the top of the screen: the dot lands where it sits in that block
+      const anchor = native && top ? top.getBoundingClientRect() : bounds
+      geometry.targetY = dot.top - anchor.top + dot.height / 2 - (native ? 0 : Number(gsap.getProperty(panel, "y")))
       geometry.targetSize = dot.width
       // Every other column drifts: its cards get their own setter
-      lagged = cards.map((card, index) => index % geometry.columns % 2 ? gsap.quickSetter(card, "y", "px") as (value: number) => void : () => undefined)
-      cards.forEach((card, index) => { if (!(index % geometry.columns % 2)) gsap.set(card, { y: 0 }) })
+      if (!native) lagged = cards.map((card, index) => index % geometry.columns % 2 ? gsap.quickSetter(card, "y", "px") as (value: number) => void : () => undefined)
+      if (!native) cards.forEach((card, index) => { if (!(index % geometry.columns % 2)) gsap.set(card, { y: 0 }) })
     }
     // The artists between the top and bottom edges of the window, for the counter and the arrows
     const updateRange = (travelled: number, progress: number) => {
@@ -388,8 +421,15 @@ export default function CollectingDotsArtists() {
       rail?.style.setProperty("--artist-travel", String(geometry.travel ? travelled / geometry.travel : 0))
     }
     const media = gsap.matchMedia()
-    media.add({ reduced: "(prefers-reduced-motion: reduce)", standard: "(prefers-reduced-motion: no-preference)" }, context => {
+    const tone = () => ScrollTrigger.create({ trigger: section,
+      start: () => `top top+=${geometry.headerHeight / 2}`,
+      end: () => `bottom top+=${geometry.headerHeight / 2}`,
+      onToggle: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },
+      onRefresh: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },
+    })
+    media.add({ reduced: "(prefers-reduced-motion: reduce)", native: "(max-width: 699px) and (prefers-reduced-motion: no-preference)", standard: "(min-width: 700px) and (prefers-reduced-motion: no-preference)" }, context => {
       reduced = Boolean(context.conditions?.reduced)
+      native = Boolean(context.conditions?.native)
       measure()
       if (reduced) {
         gsap.set(panel, { clipPath: "none" })
@@ -397,23 +437,81 @@ export default function CollectingDotsArtists() {
         gsap.set(cards, { y: 0 })
         renderCurrent = () => undefined
         moveGallery.current = direction => window.scrollBy({ top: direction * geometry.height * .7, behavior: "instant" })
-        ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.headerHeight / 2}`, end: () => `bottom top+=${geometry.headerHeight / 2}`,
-          onToggle: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },
-          onRefresh: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },
-        })
+        tone()
         setRange({ start: 0, end: cards.length, atStart: true, atEnd: true })
         return
       }
-      const clock = { progress: 0 }
-      gsap.set(panel, { clipPath: "none", y: 0 })
-      gsap.set([heading, index, identity, portrait], { opacity: 0 })
-      gsap.set([heading, index], { x: 0 })
-      gsap.set(portrait, { x: 0, y: 0, rotation: 0, scale: 1 })
-      gsap.set(track, { y: 0, x: 0 })
       const headingX = gsap.quickSetter(heading, "x", "px"), headingOpacity = gsap.quickSetter(heading, "opacity")
       const indexX = gsap.quickSetter(index, "x", "px"), indexOpacity = gsap.quickSetter(index, "opacity")
-      const identityOpacity = gsap.quickSetter(identity, "opacity")
+      // On phones the counter's paper stays solid over the cards scrolling under it: only its contents fade
+      const identityOpacity = native ? (value: number) => identity.style.setProperty("--artist-reveal", String(value)) : gsap.quickSetter(identity, "opacity")
       const portraitY = gsap.quickSetter(portrait, "y", "px"), portraitOpacity = gsap.quickSetter(portrait, "opacity")
+      // The title, search, wall and counter fade in as the panel arrives (reveal 0 → 1)
+      const reveal = (amount: number) => {
+        const titleProgress = clamp(amount / .25)
+        headingX(-36 * (1 - titleProgress)); headingOpacity(titleProgress)
+        const indexProgress = clamp((amount - .12) / .5)
+        indexX(-24 * (1 - indexProgress)); indexOpacity(indexProgress)
+        identityOpacity(clamp((amount - .35) / .55))
+        portraitOpacity(clamp(amount / .45))
+        const bridge = String(amount > 0 && amount < 1)
+        if (header && header.dataset.artistBridge !== bridge) header.dataset.artistBridge = bridge
+      }
+      gsap.set(panel, { clipPath: "none", y: 0 })
+      gsap.set([heading, index, portrait], { opacity: 0 })
+      if (native) gsap.set(identity, { opacity: 1 })
+      identityOpacity(0)
+      gsap.set([heading, index], { x: 0 })
+      gsap.set(portrait, { x: 0, y: 0, rotation: 0, scale: 1 })
+      if (native && top) {
+        // Phones: the browser scrolls the cards. Code only fades the panel in as it arrives, flies the dot
+        // and keeps the counter: the artists whose middle is between the title block and the counter.
+        gsap.set(track, { clearProps: "transform" })
+        const clock = { progress: 0 }
+        const flight = dotFlight(geometry, [.73, .44, .28, .55], connector, source, period)
+        context.add(() => flight.dispose)
+        const render = () => reveal(clock.progress)
+        let counting = 0
+        const count = () => {
+          counting = 0
+          const upper = top.getBoundingClientRect().bottom, lower = identity.getBoundingClientRect().top
+          let first = -1, last = -1, bottom = -Infinity
+          cards.forEach((card, position) => {
+            if (!card.isConnected) return
+            const box = card.getBoundingClientRect(), middle = box.top + box.height * .5
+            bottom = Math.max(bottom, box.bottom)
+            if (middle > upper && middle < lower) { if (first < 0) first = position; last = position }
+          })
+          if (first < 0) first = last = 0
+          const next = { start: first, end: cards.length ? last + 1 : 0, atStart: track.getBoundingClientRect().top >= upper - 1, atEnd: bottom <= lower + 1 }
+          setRange(previous => previous.start === next.start && previous.end === next.end && previous.atStart === next.atStart && previous.atEnd === next.atEnd ? previous : next)
+        }
+        const scrolled = () => { if (!counting) counting = requestAnimationFrame(count) }
+        window.addEventListener("scroll", scrolled, { passive: true })
+        renderCurrent = () => { render(); count() }
+        const animation = gsap.to(clock, { progress: 1, duration: 1, ease: "none", paused: true, onUpdate: render })
+        const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.intro}`, scrub: artistScrub(), animation,
+          onRefreshInit: measure, onRefresh: () => { flight.refresh(); render(); count() }, onUpdate: flight.update,
+        })
+        tone()
+        // A screen of cards at a time, by the page's own scroll
+        moveGallery.current = direction => {
+          const upper = top.getBoundingClientRect().bottom, lower = identity.getBoundingClientRect().top
+          window.scrollBy({ top: direction * Math.max(1, lower - upper) * .8, behavior: "smooth" })
+        }
+        // The search narrows the wall from its first card: bring that start back into view
+        searchChanged.current = () => { schedule(); if (window.scrollY > geometry.top + 1) window.scrollTo({ top: geometry.top, behavior: "instant" }) }
+        animation.progress(trigger.progress); render(); count()
+        return () => {
+          window.removeEventListener("scroll", scrolled); cancelAnimationFrame(counting)
+          searchChanged.current = () => undefined
+          gsap.set(cards, { clearProps: "transform" })
+          track.style.removeProperty("min-height"); stage.style.removeProperty("top"); delete stage.dataset.holdAbove
+          identity.style.removeProperty("--artist-reveal")
+        }
+      }
+      const clock = { progress: 0 }
+      gsap.set(track, { y: 0, x: 0 })
       const trackY = gsap.quickSetter(track, "y", "px")
       const flight = dotFlight(geometry, [.73, .44, .28, .55], connector, source, period)
       context.add(() => flight.dispose)
@@ -424,34 +522,22 @@ export default function CollectingDotsArtists() {
         window.scrollTo({ top: geometry.top + progress * geometry.fullTravel * ARTIST_SCROLL_RATIO, behavior: "instant" })
       }
       const render = () => {
-        const reveal = clamp(clock.progress * geometry.range / geometry.intro)
-        const titleProgress = clamp(reveal / .25)
-        headingX(-36 * (1 - titleProgress)); headingOpacity(titleProgress)
-        const indexProgress = clamp((reveal - .12) / .5)
-        indexX(-24 * (1 - indexProgress)); indexOpacity(indexProgress)
-        identityOpacity(clamp((reveal - .35) / .55))
+        const arrived = clamp(clock.progress * geometry.range / geometry.intro)
+        reveal(arrived)
         // The portraits rise a little further than the panel as it arrives
-        const portraitProgress = clamp((reveal - .12) / .85)
-        portraitY(60 * (1 - portraitProgress)); portraitOpacity(clamp(reveal / .45))
+        portraitY(60 * (1 - clamp((arrived - .12) / .85)))
         const progress = travelProgress(), travelled = progress * geometry.travel
         trackY(-travelled)
         const lag = geometry.lag * (1 - progress)
         lagged.forEach(set => set(lag))
         updateRange(travelled, progress)
-        const bridge = String(reveal > 0 && reveal < 1)
-        if (header && header.dataset.artistBridge !== bridge) header.dataset.artistBridge = bridge
       }
       renderCurrent = render
       const animation = gsap.to(clock, { progress: 1, duration: 1, ease: "none", paused: true, onUpdate: render })
       const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, scrub: artistScrub(), animation,
         onRefreshInit: measure, onRefresh: () => { flight.refresh(); render() }, onUpdate: flight.update,
       })
-      ScrollTrigger.create({ trigger: section,
-        start: () => `top top+=${geometry.headerHeight / 2}`,
-        end: () => `bottom top+=${geometry.headerHeight / 2}`,
-        onToggle: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },
-        onRefresh: self => { if (header) header.dataset.artistTone = self.isActive ? "light" : "" },
-      })
+      tone()
       // Keyboard focus brings the artist's row into the window
       const focus = (event: FocusEvent) => {
         if (!(event.target instanceof HTMLElement) || !event.target.matches(":focus-visible")) return
@@ -475,7 +561,7 @@ export default function CollectingDotsArtists() {
     observer.observe(stage); observer.observe(heading); observer.observe(track)
     void document.fonts.ready.then(schedule)
     return () => {
-      disposed = true; cancelAnimationFrame(frame); observer.disconnect(); media.revert()
+      disposed = true; cancelAnimationFrame(frame); observer.disconnect(); media.revert(); probe.remove()
       section.style.removeProperty("height")
       moveGallery.current = () => undefined
       if (header) { delete header.dataset.artistTone; delete header.dataset.artistBridge }
@@ -488,10 +574,13 @@ export default function CollectingDotsArtists() {
       <div className={styles.stage} ref={stageRef} data-artist-stage>
         <div className={styles.panel} ref={panelRef} data-artist-panel>
           <GalleryAtmosphere />
+          {/* A box of its own only on phones, where it stays at the top while the cards scroll under it */}
+          <div className={styles.top} data-artist-top>
           <div className={styles.heading} ref={titleRef} data-artist-heading><p className={styles.kicker}>The people behind the dots</p><h2 id="cd-artists-title">ARTISTS<span ref={titleDotRef} data-artist-handoff-dot aria-hidden="true">.</span></h2></div>
           <div className={styles.index} ref={indexRef}>
             <p className={styles.galleryInstruction}>Different minds. A shared frequency.<span>Choose a portrait to explore.</span></p>
             <label className={styles.search}><Search size={14} aria-hidden="true" /><span className={styles.srOnly}>Find an artist</span><input type="search" placeholder="Find an artist" value={query} onChange={event => setQuery(event.target.value)} /></label>
+          </div>
           </div>
           <div className={styles.gallery} ref={portraitEntryRef}>
             <div className={styles.galleryViewport} ref={galleryViewportRef}><ul ref={trackRef} className={styles.roster} data-limited={!searching} aria-label="Label artists">{shown.map(artist => <li key={artist.id} className={styles.artistCard} data-artist-card>
