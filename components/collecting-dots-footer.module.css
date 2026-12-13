@@ -1,6 +1,6 @@
-.footer { --paper: #e9e5dc; --ink: #101710; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 52; margin-top: -100svh; scroll-margin-top: -90svh; color: var(--paper); pointer-events: none; }
-.stage { position: sticky; top: 0; height: 100svh; min-height: 560px; overflow: clip; isolation: isolate; }
-.matte { position: absolute; inset: 0; background: var(--ink); transform: translateY(100svh); }
+.footer { --paper: #e9e5dc; --ink: #101710; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 52; color: var(--paper); pointer-events: none; }
+.stage { position: sticky; top: 0; height: 100svh; min-height: 560px; overflow: clip visible; isolation: isolate; }
+.matte { position: absolute; inset: 0; background: var(--ink); }
 .eyebrow { position: absolute; left: var(--gutter); top: 14%; margin: 0; color: #9b9f8f; font: 11px/1.5 var(--font-label), sans-serif; text-transform: uppercase; }
 .wordmark { position: absolute; left: var(--gutter); top: 24%; margin: 0; font: 400 min(13.5vw, 20svh, 230px)/.81 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; }
 .wordmark > span { display: block; white-space: nowrap; opacity: 0; }

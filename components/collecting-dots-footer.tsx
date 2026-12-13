@@ -37,17 +37,22 @@ export default function CollectingDotsFooter() {
     let disposed = false, reduced = false, refreshFrame = 0
     const measure = () => {
       geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
-      geometry.intro = geometry.height * .9; geometry.range = geometry.intro + geometry.height * .1
-      footer.style.height = reduced ? "auto" : `${geometry.height + geometry.range}px`
+      // The footer arrives with the page itself: it follows Demos in the normal flow, so the browser scrolls
+      // it up over one screen height (the intro) before its stage pins. Nothing chases the finger.
+      geometry.intro = geometry.height; geometry.range = geometry.intro + geometry.height * .1
+      footer.style.height = reduced ? "auto" : `${geometry.height + geometry.range - geometry.intro}px`
       geometry.top = footer.getBoundingClientRect().top + window.scrollY
       const bounds = stage.getBoundingClientRect(), target = period.getBoundingClientRect()
       const wordX = words[1] ? Number(gsap.getProperty(words[1], "x")) || 0 : 0
       geometry.targetX = target.left - bounds.left + target.width / 2 - wordX
       geometry.targetY = target.top - bounds.top + target.height / 2; geometry.targetSize = target.width
       const originStage = sourceStage?.getBoundingClientRect(), sleeve = sourceSleeve?.getBoundingClientRect(), origin = source?.getBoundingClientRect()
-      // The sleeve frame is static; its animated cover may still be arriving during refresh.
+      // The sleeve frame is static; its animated cover may still be arriving during refresh. The flying dot lives
+      // in this stage, which rides directly below the Demos stage while it arrives, so its start is the sleeve's
+      // dot one Demos stage height up: both move with the page together and the dot never leaves the sleeve.
+      const above = originStage?.height ?? geometry.height
       geometry.sourceX = originStage && sleeve ? sleeve.left - originStage.left + sleeve.width * SLEEVE_DOT.x : origin && originStage ? origin.left - originStage.left + origin.width / 2 : geometry.width * .79
-      geometry.sourceY = originStage && sleeve ? sleeve.top - originStage.top + sleeve.width * SLEEVE_DOT.y - SLEEVE_DOT.lift : origin && originStage ? origin.top - originStage.top + origin.height / 2 : geometry.height * .52
+      geometry.sourceY = (originStage && sleeve ? sleeve.top - originStage.top + sleeve.width * SLEEVE_DOT.y - SLEEVE_DOT.lift : origin && originStage ? origin.top - originStage.top + origin.height / 2 : geometry.height * .52) - above
       geometry.sourceSize = source?.offsetWidth || 16
     }
     const media = gsap.matchMedia()
@@ -61,7 +66,8 @@ export default function CollectingDotsFooter() {
         if (header) delete header.dataset.footerBridge
       } else {
         const clock = { progress: 0 }
-        const matteY = gsap.quickSetter(matte, "y", "px")
+        let live: ScrollTrigger | undefined
+        gsap.set(matte, { y: 0 })
         const word = words.map(node => ({ x: gsap.quickSetter(node, "x", "px"), opacity: gsap.quickSetter(node, "opacity") }))
         const piece = pieces.map(node => ({ y: gsap.quickSetter(node, "y", "px"), opacity: gsap.quickSetter(node, "opacity"), visibility: gsap.quickSetter(node, "visibility") }))
         const ruleScale = gsap.quickSetter(rule, "scaleX"), ruleOpacity = gsap.quickSetter(rule, "opacity")
@@ -69,7 +75,6 @@ export default function CollectingDotsFooter() {
         const dotScaleX = gsap.quickSetter(connector, "scaleX"), dotScaleY = gsap.quickSetter(connector, "scaleY"), dotOpacity = gsap.quickSetter(connector, "opacity"), periodOpacity = gsap.quickSetter(period, "opacity")
         const render = () => {
           const intro = clamp(clock.progress * geometry.range / geometry.intro)
-          matteY(geometry.height * (1 - smooth(intro / .66)))
           word.forEach((set, index) => {
             const t = smooth((intro - .2 - index * .09) / .46)
             set.x((index ? 1 : -1) * geometry.width * .13 * (1 - t)); set.opacity(clamp((intro - .22 - index * .09) / .3))
@@ -79,22 +84,25 @@ export default function CollectingDotsFooter() {
             set.y(22 * (1 - smooth(t))); set.opacity(t); set.visibility(t > 0 ? "visible" : "hidden")
           })
           ruleScale(smooth((intro - .45) / .4)); ruleOpacity(clamp((intro - .4) / .25))
-          const t = clamp(intro / .96), inverse = 1 - t
+          // The dot follows the scroll itself, not the smoothed clock: it hands over from the sleeve at exactly the
+          // moment the footer starts to arrive, in either direction, however fast the page is moved.
+          const arrival = live ? clamp(live.progress * geometry.range / geometry.intro) : intro
+          const t = clamp(arrival / .96), inverse = 1 - t
           dotX(inverse ** 3 * geometry.sourceX + 3 * inverse ** 2 * t * geometry.width * .92 + 3 * inverse * t ** 2 * geometry.width * .57 + t ** 3 * geometry.targetX)
-          dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * geometry.height * .17 + 3 * inverse * t ** 2 * geometry.height * .24 + t ** 3 * geometry.targetY)
+          dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * (geometry.sourceY + geometry.height * .17) + 3 * inverse * t ** 2 * geometry.height * .24 + t ** 3 * geometry.targetY)
           const scale = (geometry.sourceSize + (geometry.targetSize - geometry.sourceSize) * t) / 10
           dotScaleX(scale); dotScaleY(scale); dotOpacity(t > 0 && t < 1 ? 1 : 0); periodOpacity(t >= 1 ? 1 : 0)
-          if (source) source.dataset.footerDeparted = String(intro > 0)
+          if (source) source.dataset.footerDeparted = String(arrival > 0)
           stage.dataset.footerReady = String(intro >= .99); stage.dataset.footerProgress = String(clock.progress)
           if (header) header.dataset.footerBridge = String(intro > 0 && intro < .63)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
-        const trigger = ScrollTrigger.create({ trigger: footer, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render })
-        enter.current = () => window.scrollTo({ top: geometry.top + geometry.intro, behavior: "instant" })
+        const trigger = live = ScrollTrigger.create({ trigger: footer, start: "top bottom", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render, onUpdate: render })
+        enter.current = () => window.scrollTo({ top: geometry.top - geometry.height + geometry.intro, behavior: "instant" })
         focus = event => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) enter.current() }
         stage.addEventListener("focusin", focus); animation.progress(trigger.progress); render()
       }
-      ScrollTrigger.create({ trigger: footer, start: () => geometry.top + (reduced ? 0 : geometry.intro * .6), end: "bottom top+=40", onToggle: self => { if (header) header.dataset.footerTone = self.isActive ? "dark" : "" }, onRefresh: self => { if (header) header.dataset.footerTone = self.isActive ? "dark" : "" } })
+      ScrollTrigger.create({ trigger: footer, start: () => reduced ? geometry.top : geometry.top - geometry.height + geometry.intro * .6, end: "bottom top+=40", onToggle: self => { if (header) header.dataset.footerTone = self.isActive ? "dark" : "" }, onRefresh: self => { if (header) header.dataset.footerTone = self.isActive ? "dark" : "" } })
       return () => { if (focus) stage.removeEventListener("focusin", focus) }
     })
     const schedule = () => { if (disposed || refreshFrame) return; refreshFrame = requestAnimationFrame(() => { refreshFrame = 0; if (!disposed) { measure(); ScrollTrigger.refresh() } }) }
