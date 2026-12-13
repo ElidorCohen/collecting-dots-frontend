@@ -11,7 +11,10 @@ import CollectingDotsFooter from "@/components/collecting-dots-footer"
 import SiteMusic from "@/components/site-music"
 
 export default function Home() {
-  return <div className="min-h-screen bg-black text-white">
+  // overflow-x: clip keeps sideways motion (sliding releases, the Events doors) from widening the page on phones,
+  // where those stages let their backgrounds reach under Safari's hidden bar. Unlike hidden, clip makes no
+  // scroll container, so the sticky stages still pin to the window.
+  return <div className="min-h-screen bg-black text-white" style={{ overflowX: "clip" }}>
     <CollectingDotsHero continueStory portraitIntro smoothFirstShot splitWords />
     <CollectingDotsReleases />
     <CollectingDotsArtists />
