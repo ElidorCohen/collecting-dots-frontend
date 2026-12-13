@@ -212,13 +212,15 @@
   .notice, .receipt { padding: 24px 0; }
   .receipt h3 { font-size: 56px; }
 }
-@media (max-width: 699px) and (max-height: 680px) {
-  .heading { top: 78px; }
-  .heading h2 { font-size: 15.5vw; margin-top: 16px; }
-  .introduction { font-size: 9px; margin-top: 14px; }
-  .sleeve { top: 47%; width: min(54vw, 28svh); }
-  .sleeveCaption { margin-top: 25px; font-size: 10px; }
-  .footer { bottom: calc(14px + var(--dock-space)); padding-top: 10px; }
+/* Short phones, judged by the small viewport (Safari's bar shown) so the layout does not switch as the bar
+   shrinks and grows while scrolling: html[data-svh-680] is set once at load (app/layout.tsx). */
+@media (max-width: 699px) {
+  :global(html[data-svh-680]) .heading { top: 78px; }
+  :global(html[data-svh-680]) .heading h2 { font-size: 15.5vw; margin-top: 16px; }
+  :global(html[data-svh-680]) .introduction { font-size: 9px; margin-top: 14px; }
+  :global(html[data-svh-680]) .sleeve { top: 47%; width: min(54vw, 28svh); }
+  :global(html[data-svh-680]) .sleeveCaption { margin-top: 25px; font-size: 10px; }
+  :global(html[data-svh-680]) .footer { bottom: calc(14px + var(--dock-space)); padding-top: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .section { margin-top: 0; scroll-margin-top: 0; background: var(--orange); }

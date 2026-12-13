@@ -151,23 +151,25 @@
   .cities { bottom: 105px; }
   .footer { bottom: 18px; padding-top: 10px; }
 }
-@media (max-height: 740px) and (max-width: 699px) {
-  .heading { top: 78px; }
-  .cities { top: 26%; height: 54px; }
-  .city > span { font-size: 32px; }
-  .city > p { margin-bottom: 5px; font-size: 9px; }
-  .ticketStack { top: 39%; width: min(77vw, 280px); }
-  .ticketTop { padding: 12px 16px 0; font-size: 9px; }
-  .ticketDate { padding: 7px 16px 10px; }
-  .ticketDate strong { font-size: 47px; }
-  .ticketBody { padding: 10px 16px 5px; }
-  .ticketStatus { font-size: 9px; margin-bottom: 7px; }
-  .ticket h3 { font-size: 20px; margin-bottom: 8px; }
-  .lineup { margin-top: 8px; }
-  .lineup li { font-size: 9px; }
-  .ticketStub { display: none; }
-  .detailsButton { width: calc(100% - 32px); margin-inline: 16px; min-height: 38px; }
-  .footer { bottom: calc(12px + var(--dock-space)); padding-top: 8px; gap: 6px 12px; }
+/* Short phones, judged by the small viewport (Safari's bar shown) so the layout does not switch as the bar
+   shrinks and grows while scrolling: html[data-svh-740] is set once at load (app/layout.tsx). */
+@media (max-width: 699px) {
+  :global(html[data-svh-740]) .heading { top: 78px; }
+  :global(html[data-svh-740]) .cities { top: 26%; height: 54px; }
+  :global(html[data-svh-740]) .city > span { font-size: 32px; }
+  :global(html[data-svh-740]) .city > p { margin-bottom: 5px; font-size: 9px; }
+  :global(html[data-svh-740]) .ticketStack { top: 39%; width: min(77vw, 280px); }
+  :global(html[data-svh-740]) .ticketTop { padding: 12px 16px 0; font-size: 9px; }
+  :global(html[data-svh-740]) .ticketDate { padding: 7px 16px 10px; }
+  :global(html[data-svh-740]) .ticketDate strong { font-size: 47px; }
+  :global(html[data-svh-740]) .ticketBody { padding: 10px 16px 5px; }
+  :global(html[data-svh-740]) .ticketStatus { font-size: 9px; margin-bottom: 7px; }
+  :global(html[data-svh-740]) .ticket h3 { font-size: 20px; margin-bottom: 8px; }
+  :global(html[data-svh-740]) .lineup { margin-top: 8px; }
+  :global(html[data-svh-740]) .lineup li { font-size: 9px; }
+  :global(html[data-svh-740]) .ticketStub { display: none; }
+  :global(html[data-svh-740]) .detailsButton { width: calc(100% - 32px); margin-inline: 16px; min-height: 38px; }
+  :global(html[data-svh-740]) .footer { bottom: calc(12px + var(--dock-space)); padding-top: 8px; gap: 6px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .section { margin-top: 0; scroll-margin-top: 0; background: var(--ink); }
@@ -176,9 +178,9 @@
   .heading { position: relative; inset: auto; }
   .shade { opacity: 1; }
   .cities, .connector { display: none; }
-  .ticketStack { position: relative; inset: auto; width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); align-items: start; gap: 28px; margin: 50px 0 35px; }
+  .ticketStack, :global(html[data-svh-740]) .ticketStack { position: relative; inset: auto; width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); align-items: start; gap: 28px; margin: 50px 0 35px; }
   .ticket { position: relative; inset: auto; pointer-events: auto; }
-  .ticketDate strong { font-size: 90px; }
+  .ticketDate strong, :global(html[data-svh-740]) .ticketDate strong { font-size: 90px; }
   .footer { position: relative; inset: auto; }
   .footer button, .empty button { pointer-events: auto; }
   .empty { position: relative; inset: auto; padding: 80px 0; }

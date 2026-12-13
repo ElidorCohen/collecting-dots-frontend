@@ -78,6 +78,8 @@ export const metadata: Metadata = {
     generator: 'v0.app'
 }
 
+const SMALL_VIEWPORT_SCRIPT = `(function(){var d=document.documentElement,w=-1;function m(){if(innerWidth===w)return;w=innerWidth;var p=document.createElement("div");p.style.cssText="position:absolute;top:0;left:0;width:0;height:100svh;visibility:hidden;pointer-events:none";d.appendChild(p);var h=p.offsetHeight||innerHeight;d.removeChild(p);[680,700,740].forEach(function(t){if(h<=t)d.setAttribute("data-svh-"+t,"");else d.removeAttribute("data-svh-"+t)})}m();addEventListener("resize",m)})()`
+
 export default function RootLayout({
   children,
 }: {
@@ -86,6 +88,9 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Short-phone layouts follow the small viewport, measured once per width: Safari's bar changes the window
+            height on every scroll direction change, and height media queries would re-lay the whole page each time */}
+        <script dangerouslySetInnerHTML={{ __html: SMALL_VIEWPORT_SCRIPT }} />
         <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
       </head>
       <body className={`${inter.variable} ${outfit.variable} ${bnBobbieSans.variable} font-sans antialiased`}>

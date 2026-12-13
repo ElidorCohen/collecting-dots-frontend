@@ -123,15 +123,19 @@
   .footer > a > svg { width: 14px; flex-shrink: 0; }
   .counter { display: none; }
 }
-@media (max-width: 699px) and (max-height: 740px) {
-  .heading { top: 78px; }
-  .selection { bottom: calc(92px + var(--dock-space)); }
-  .caption h3 { font-size: 18px; }
-  .caption { margin-top: 9px; }
-  .footer { bottom: calc(12px + var(--dock-space)); padding-top: 8px; }
+/* Short phones, judged by the small viewport (Safari's bar shown) so the layout does not switch as the bar
+   shrinks and grows while scrolling: html[data-svh-740] is set once at load (app/layout.tsx). */
+@media (max-width: 699px) {
+  :global(html[data-svh-740]) .heading { top: 78px; }
+  :global(html[data-svh-740]) .selection { bottom: calc(92px + var(--dock-space)); }
+  :global(html[data-svh-740]) .caption h3 { font-size: 18px; }
+  :global(html[data-svh-740]) .caption { margin-top: 9px; }
+  :global(html[data-svh-740]) .footer { bottom: calc(12px + var(--dock-space)); padding-top: 8px; }
 }
-@media (max-width: 699px) and (max-height: 680px) {
-  .mainFigure { top: 27%; width: min(58vw, calc(55svh - 200px - var(--dock-space))); }
+/* Short phones, judged by the small viewport (Safari's bar shown) so the layout does not switch as the bar
+   shrinks and grows while scrolling: html[data-svh-680] is set once at load (app/layout.tsx). */
+@media (max-width: 699px) {
+  :global(html[data-svh-680]) .mainFigure { top: 27%; width: min(58vw, calc(55svh - 200px - var(--dock-space))); }
 }
 @media (min-width: 700px) and (max-width: 1000px) {
   .caption { flex-direction: column; gap: 5px; }
@@ -146,7 +150,7 @@
   .selection { position: relative; inset: auto; width: min(100%, 700px); margin-bottom: 40px; }
   .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px; }
   .choices > button > span:nth-child(2) { font-size: 15px; }
-  .mainFigure { position: relative; inset: auto; width: min(100%, 450px); margin-inline: auto; }
+  .mainFigure, :global(html[data-svh-680]) .mainFigure { position: relative; inset: auto; width: min(100%, 450px); margin-inline: auto; }
   .nextPiece { display: none; }
   .footer { position: relative; inset: auto; margin-top: 40px; }
   .stage a, .stage button { pointer-events: auto; }

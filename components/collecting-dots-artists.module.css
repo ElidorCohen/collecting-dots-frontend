@@ -231,11 +231,13 @@
   .kicker { margin-bottom: 12px; }
   .detailKicker { margin-bottom: 24px; }
 }
-@media (max-height: 700px) and (max-width: 699px) {
-  .panel { padding-top: 76px; padding-bottom: calc(12px + var(--dock-space)); gap: 12px; }
-  .kicker { margin-bottom: 8px; }
-  .detailImage { width: min(47vw, 24dvh); top: 68px; left: calc((100vw - min(47vw, 24dvh)) / 2); }
-  .detailContent { top: calc(86px + min(62.667vw, 32dvh)); max-height: calc(100dvh - 92px - min(62.667vw, 32dvh)); }
+/* Short phones, judged by the small viewport (Safari's bar shown) so the layout does not switch as the bar
+   shrinks and grows while scrolling: html[data-svh-700] is set once at load (app/layout.tsx). */
+@media (max-width: 699px) {
+  :global(html[data-svh-700]) .panel { padding-top: 76px; padding-bottom: calc(12px + var(--dock-space)); gap: 12px; }
+  :global(html[data-svh-700]) .kicker { margin-bottom: 8px; }
+  :global(html[data-svh-700]) .detailImage { width: min(47vw, 24dvh); top: 68px; left: calc((100vw - min(47vw, 24dvh)) / 2); }
+  :global(html[data-svh-700]) .detailContent { top: calc(86px + min(62.667vw, 32dvh)); max-height: calc(100dvh - 92px - min(62.667vw, 32dvh)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .section { height: auto; margin-top: 0; scroll-margin-top: 0; background: var(--paper); }
