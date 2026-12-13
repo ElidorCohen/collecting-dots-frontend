@@ -180,7 +180,9 @@
   .heading h2 > span { display: block; }
   .introduction { max-width: 28%; font-size: 10px; margin-top: 19px; line-height: 1.65; }
   .introduction br { display: none; }
-  .sleeve { top: 47%; left: 66%; width: min(58vw, 31svh); }
+  /* Measured from the bottom: the sleeve's caption always ends just above the footer line, whatever the
+     phone's height (from the top, a tall phone pushed the caption onto "From your studio") */
+  .sleeve { top: auto; bottom: calc(86px + var(--dock-space)); left: 66%; width: min(58vw, 31svh); }
   .sleeveCaption { margin-top: 31px; padding: 12px; background: var(--ink); font-size: 11px; gap: 10px; }
   .sleeveCaption small { font-size: 5px; line-height: 1.8; max-width: 145px; }
   .sleeveCaption > svg { width: 19px; }
@@ -215,10 +217,12 @@
 /* Short phones, judged by the small viewport (Safari's bar shown) so the layout does not switch as the bar
    shrinks and grows while scrolling: html[data-svh-680] is set once at load (app/layout.tsx). */
 @media (max-width: 699px) {
+  /* Between 680 and 740 the sleeve is a little smaller, so measured from the bottom it still starts below the title */
+  :global(html[data-svh-740]) .sleeve { width: min(58vw, 28svh); }
   :global(html[data-svh-680]) .heading { top: 78px; }
   :global(html[data-svh-680]) .heading h2 { font-size: 15.5vw; margin-top: 16px; }
   :global(html[data-svh-680]) .introduction { font-size: 9px; margin-top: 14px; }
-  :global(html[data-svh-680]) .sleeve { top: 47%; width: min(54vw, 28svh); }
+  :global(html[data-svh-680]) .sleeve { bottom: calc(70px + var(--dock-space)); width: min(54vw, 28svh); }
   :global(html[data-svh-680]) .sleeveCaption { margin-top: 25px; font-size: 10px; }
   :global(html[data-svh-680]) .footer { bottom: calc(14px + var(--dock-space)); padding-top: 10px; }
 }
