@@ -4,7 +4,7 @@ import { Fragment, useEffect, useId, useRef, useState, type CSSProperties } from
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { useGSAP } from "@gsap/react"
-import { ArrowDown, ArrowUpRight, RotateCcw } from "lucide-react"
+import { ArrowDown, ArrowUpRight, Pause, Play, RotateCcw } from "lucide-react"
 import { createLiquidReveal, MAX_DROPS } from "@/lib/liquid-reveal"
 import { createScrollFrames } from "@/lib/scroll-frames"
 import { createScrollVideo } from "@/lib/scroll-video"
@@ -56,6 +56,15 @@ const JOURNEY = {
 } as const
 // Where Skip lands: the story fully composed, just before the hero releases the page.
 const STORY_REST = 1.5
+// The Play button walks the whole opener on its own: [journey time reached, seconds to get there].
+// OMRI's gesture runs a little faster than filmed, the film a little slower than cut, so each shot can be read.
+const AUTOPLAY: readonly (readonly [number, number])[] = [
+  [JOURNEY.motion, 1.1],              // the title lets go of its coral dot
+  [JOURNEY.motion + JOURNEY.motionDuration, 5.6], // OMRI gathers the dots and flicks them
+  [JOURNEY.film, 1.3],                // the dots open into the film
+  [1.04, 7],                          // the label film and its three words
+  [STORY_REST, 2.8],                  // the film settles into the story
+]
 // The chapter rail: each chapter starts on the journey clock; a click lands on its target.
 const CHAPTERS = [
   { label: "Collect", start: 0, target: 0 },
@@ -120,6 +129,10 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   const scrollForTimeRef = useRef<(time: number) => number | null>(() => null)
   const menuRef = useRef<HTMLDetailsElement>(null)
   const retryRef = useRef<() => void>(() => undefined)
+  // Where the scene clock stands, for the Play button to continue from
+  const journeyTimeRef = useRef<() => number | null>(() => null)
+  const playRef = useRef<HTMLButtonElement>(null)
+  const autoplayRef = useRef<{ state: "idle" | "playing" | "paused"; timeline?: gsap.core.Timeline; release?: () => void }>({ state: "idle" })
   const [motionReady, setMotionReady] = useState(false)
   const [filmReady, setFilmReady] = useState(false)
   const [framesReady, setFramesReady] = useState(false)
@@ -386,6 +399,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       let lastChapter = -1
       let lastTone = ""
       let lastSkip = ""
+      let lastPlay = ""
       let dotsHidden = false
       const chapterFills = Array.from(chapterRail?.querySelectorAll<HTMLElement>("[data-chapter-fill]") ?? []).map(node => gsap.quickSetter(node, "scaleY"))
       // The film source for the droplets: the decoded frame when ready, else its poster.
@@ -420,6 +434,11 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         if (tone !== lastTone) stage.dataset.tone = lastTone = tone
         const skipState = String(continueStory && progress < .99)
         if (skipState !== lastSkip) stage.dataset.skip = lastSkip = skipState
+        // Play is offered at the very start, and stays while it plays or waits paused
+        const autoplay = autoplayRef.current.state
+        const playState = !continueStory || !portraitIntro || reduced ? "hidden"
+          : autoplay === "playing" ? "playing" : autoplay === "paused" || progress < 0.03 ? "ready" : "hidden"
+        if (playState !== lastPlay) stage.dataset.play = lastPlay = playState
         textOpacity.forEach((setOpacity, index) => {
           const cue = textCues[index]
           setOpacity(smoothstep(clamp((progress - cue.start) / cue.duration)))
@@ -633,11 +652,13 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           : lead + firstShotDuration * firstShotSpan + time - firstShotEnd
         return trigger.start + (trigger.end - trigger.start) * Math.min(1, scrollTime / scrollTimeline.duration())
       }
+      journeyTimeRef.current = () => timeline.time()
       scrollTimeline.progress(trigger.progress)
       render()
       return () => {
         renderCurrent = () => undefined; trigger = undefined
         scrollForTimeRef.current = () => null
+        journeyTimeRef.current = () => null
         liquid?.clear()
         for (const node of [story, curator, lightbox, filmCaption, next, drawing]) {
           node?.style.removeProperty("opacity"); node?.style.removeProperty("visibility")
@@ -703,7 +724,62 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
 
   const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
+  function setPlayState(state: "idle" | "playing" | "paused") {
+    const autoplay = autoplayRef.current, stage = stageRef.current, button = playRef.current
+    autoplay.state = state
+    if (state !== "playing") { autoplay.timeline?.kill(); autoplay.timeline = undefined }
+    if (state === "idle") { autoplay.release?.(); autoplay.release = undefined }
+    if (stage) stage.dataset.play = state === "playing" ? "playing" : state === "paused" || (journeyTimeRef.current() ?? 1) < 0.03 ? "ready" : "hidden"
+    button?.setAttribute("aria-label", state === "playing" ? "Pause the intro" : "Play the intro")
+  }
+
+  function stopAutoplay() { if (autoplayRef.current.state !== "idle") setPlayState("idle") }
+
+  function toggleAutoplay() {
+    const autoplay = autoplayRef.current
+    if (autoplay.state === "playing") { setPlayState("paused"); return }
+    const start = journeyTimeRef.current()
+    if (start === null || start >= STORY_REST - 0.01) { setPlayState("idle"); return }
+    // The page itself scrolls, so everything stays in step with the scroll clock and the visitor can take over at any point
+    const clock = { time: start }
+    const apply = () => {
+      const top = scrollForTimeRef.current(clock.time)
+      if (top !== null) window.scrollTo({ top, behavior: "instant" })
+    }
+    const timeline = gsap.timeline({ onComplete: () => setPlayState("idle") })
+    let from = 0
+    AUTOPLAY.forEach(([until, seconds], index) => {
+      const segmentStart = from
+      from = until
+      if (until <= start) return
+      const share = (until - Math.max(start, segmentStart)) / (until - segmentStart)
+      timeline.to(clock, { time: until, duration: seconds * share, ease: index === AUTOPLAY.length - 1 ? "power2.out" : "none", onUpdate: apply })
+    })
+    // A gentle start instead of a jolt
+    timeline.timeScale(0)
+    gsap.to(timeline, { timeScale: 1, duration: .7, ease: "sine.in" })
+    autoplay.timeline = timeline
+    if (!autoplay.release) {
+      // The visitor's own touch, wheel or scrolling key hands the page back to them. The Play button and the
+      // music dock don't: sound is a fine thing to switch on while the intro plays.
+      const scrollKeys = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Tab"])
+      const takeOver = (event: Event) => {
+        const target = event.target instanceof Element ? event.target : null
+        if (target && (playRef.current?.contains(target) || target.closest('[aria-label="Site music"]'))) return
+        if (event instanceof KeyboardEvent && !scrollKeys.has(event.key)) return
+        stopAutoplay()
+      }
+      const events = ["wheel", "touchstart", "pointerdown", "keydown"] as const
+      events.forEach(type => window.addEventListener(type, takeOver, { passive: true, capture: true }))
+      autoplay.release = () => events.forEach(type => window.removeEventListener(type, takeOver, { capture: true }))
+    }
+    setPlayState("playing")
+  }
+
+  useEffect(() => () => { autoplayRef.current.timeline?.kill(); autoplayRef.current.release?.() }, [])
+
   function skipIntro() {
+    stopAutoplay()
     const top = scrollForTimeRef.current(STORY_REST), veil = skipVeilRef.current, button = skipRef.current, stage = stageRef.current
     if (top === null) return
     const land = () => {
@@ -725,6 +801,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   }
 
   function goToChapter(index: number) {
+    stopAutoplay()
     const top = scrollForTimeRef.current(chapters[index].target)
     if (top !== null) window.scrollTo({ top, behavior: reducedMotion() ? "instant" : "smooth" })
   }
@@ -787,6 +864,10 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           <div className={styles.caption} aria-hidden="true">{["DOTS", "ARE", "EVERYWHERE."].map((text, index) => <p key={text} className={styles[`beat${index}`]}>{text}</p>)}</div>
           <div className={styles.controls}><button onClick={replay} aria-label="Replay opener"><RotateCcw size={15} aria-hidden="true" /><span>Replay</span></button></div>
           {continueStory && <button className={styles.skip} ref={skipRef} onClick={skipIntro}>Skip intro<ArrowDown size={14} aria-hidden="true" /></button>}
+          {continueStory && portraitIntro && <button type="button" className={styles.play} ref={playRef} onClick={toggleAutoplay} aria-label="Play the intro">
+            <span data-when="ready">Play intro</span><span data-when="playing">Pause</span>
+            <i aria-hidden="true"><Play data-when="ready" size={15} fill="currentColor" /><Pause data-when="playing" size={15} fill="currentColor" /></i>
+          </button>}
           {continueStory && <CollectingDotsStory preview={preview} />}
           <nav className={styles.chapters} ref={chaptersRef} aria-label="Opener chapters">
             {chapters.map((chapter, index) => <Fragment key={chapter.label}>

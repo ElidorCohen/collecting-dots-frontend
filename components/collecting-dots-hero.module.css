@@ -93,6 +93,20 @@
 @media (hover: hover) and (pointer: fine) {
 .skip:hover svg { transform: translateY(3px); } }
 .stage[data-skip="false"] .skip { opacity: 0; visibility: hidden; }
+.play { position: absolute; z-index: 8; right: 3.8vw; bottom: 30px; display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--paper); font: 12px var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .03em; cursor: pointer; transition: opacity .35s, visibility .35s; }
+.play i { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--ember); color: #fff; animation: playPulse 2.4s ease-out infinite; }
+.play i svg:first-child { margin-left: 2px; }
+.play [data-when="playing"] { display: none; }
+.stage[data-play="playing"] .play [data-when="ready"] { display: none; }
+.stage[data-play="playing"] .play [data-when="playing"] { display: inline; }
+.stage[data-play="playing"] .play i { animation: none; background: rgb(11 12 11 / .55); box-shadow: inset 0 0 0 1px rgb(241 238 231 / .4); }
+/* The film behind it can be bright: the label keeps a soft shadow to stay readable */
+.play > span { text-shadow: 0 1px 10px rgb(0 0 0 / .55); }
+.stage[data-tone="light"] .play > span { color: #20221d; text-shadow: none; }
+.stage:not([data-play="ready"]):not([data-play="playing"]) .play { opacity: 0; visibility: hidden; }
+@keyframes playPulse { 0% { box-shadow: 0 0 0 0 rgb(250 85 60 / .55); } 70%, 100% { box-shadow: 0 0 0 14px rgb(250 85 60 / 0); } }
+@media (hover: hover) and (pointer: fine) {
+.play:hover i { transform: scale(1.06); } }
 .skipVeil { position: absolute; z-index: 30; inset: 0; background: #e9e5dc; visibility: hidden; opacity: 0; pointer-events: none; }
 
 /* Chapter rail: four dots joined by lines that fill as the journey advances. */
@@ -132,6 +146,8 @@
   .caption p { left: 24px; bottom: 16%; font-size: clamp(37px, 10.3vw, 82px); }
   .controls { right: 24px; bottom: max(20px, env(safe-area-inset-bottom), calc(10px + var(--dock-space))); }
   .skip { left: 24px; bottom: max(20px, env(safe-area-inset-bottom), calc(10px + var(--dock-space))); font-size: 9px; }
+  .play { right: 24px; bottom: max(20px, env(safe-area-inset-bottom), calc(10px + var(--dock-space))); gap: 10px; font-size: 9px; }
+  .play i { width: 42px; height: 42px; }
   .chapters { right: 8px; }
   /* The phone story column reaches the edge; the rail steps aside there. */
   .stage[data-tone="light"] .chapters { opacity: 0; visibility: hidden; transition: opacity .4s, visibility .4s; }
