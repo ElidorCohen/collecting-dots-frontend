@@ -43,15 +43,19 @@ const FILM_SHOTS = [
   { from: 188, to: 200, share: .18 }, // Drop it like it's dot
   { from: 201, to: 267, share: .36 }, // traffic lights and the crowd, where DOTS ARE EVERYWHERE. closes in
 ] as const
-// The three-word version: Drop it like it's dot carries ARE, so it gets more room (as long as DOTS has, Omri's note)
+// The three-word version: Drop it like it's dot carries ARE, so it gets more room (as long as DOTS has, Omri's
+// note). The film grows by that much (WORD_FILM_STRETCH) so every other shot, and EVERYWHERE. over the crowd,
+// keeps the time it had. In the film's own units the shots are .22, .27, .26 and .31 of the earlier cut.
+const WORD_FILM_STRETCH = 1.06
 const WORD_FILM_SHOTS = [
-  { from: 0, to: 25, share: .22 },    // ends at journey .727, under DOTS on black
-  { from: 26, to: 106, share: .27 },  // the DOT sign, clean once DOTS lifts; ends at .8215
-  { from: 188, to: 200, share: .26 }, // ends at .9125
-  { from: 201, to: 267, share: .25 },
+  { from: 0, to: 25, share: .22 / WORD_FILM_STRETCH },    // ends at journey .7226, under DOTS on black
+  { from: 26, to: 106, share: .27 / WORD_FILM_STRETCH },  // the DOT sign, clean once DOTS lifts; ends at .8118
+  { from: 188, to: 200, share: .26 / WORD_FILM_STRETCH }, // Drop it like it's dot under ARE; ends at .8977
+  { from: 201, to: 267, share: .31 / WORD_FILM_STRETCH }, // the crowd under EVERYWHERE.
 ] as const
 // The film's scroll distance relative to the rest of the journey (about four screens on a phone)
 const FILM_SPAN = 1.75
+const filmSpanFor = (splitWords: boolean) => splitWords ? FILM_SPAN * WORD_FILM_STRETCH : FILM_SPAN
 // Where the cut film skips footage (between two shots that are not neighbours in the source)
 const FILM_CUTS = FILM_SHOTS.slice(1).flatMap((shot, index) => shot.from - FILM_SHOTS[index].to > 1
   ? [(shot.from + FILM_SHOTS[index].to) / 2 / (PHONE_FRAME_COUNT - 1)] : [])
@@ -94,6 +98,8 @@ const AUTOPLAY: readonly (readonly [number, number])[] = [
   [1.04, 8.5], // about 1.6s per shot, and the closing line has its own moment                          // the label film and its three words
   [STORY_REST, 2.8],                  // the film settles into the story
 ]
+// The three-word film is WORD_FILM_STRETCH longer: the film itself (8.5s * .35/.39 of that segment) stretches, its tail doesn't
+const WORD_AUTOPLAY: typeof AUTOPLAY = [...AUTOPLAY.slice(0, 3), [1, 8.5 * .35 / .39 * WORD_FILM_STRETCH], [1.04, 8.5 * .04 / .39], AUTOPLAY[4]]
 // The chapter rail: each chapter starts on the journey clock; a click lands on its target.
 const CHAPTERS = [
   { label: "Collect", start: 0, target: 0 },
@@ -146,7 +152,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   // Without the portrait the scroll starts where the film starts (journey 0.65, or 0.27 with reduced motion)
   // splitWords: the label film with the three separate words instead of the one closing line
   const knockoutSet = smoothFirstShot ? (splitWords ? WORD_KNOCKOUTS : LABEL_KNOCKOUTS) : KNOCKOUTS
-  const scrollLength = journeyLength - (portraitIntro ? 0 : JOURNEY.film) + (smoothFirstShot ? (FILM_SPAN - 1) * (1 - JOURNEY.film) : 0)
+  const scrollLength = journeyLength - (portraitIntro ? 0 : JOURNEY.film) + (smoothFirstShot ? (filmSpanFor(splitWords) - 1) * (1 - JOURNEY.film) : 0)
   const reducedScrollLength = journeyLength - (portraitIntro ? 0 : 0.27)
   const sectionRef = useRef<HTMLElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -616,7 +622,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       const beats = reduced ? [[0.36, 0.53], [0.57, 0.75], [0.79, 1.08]] : // Three separate words run through the film: DOTS over the DOT sign, ARE over Drop it, EVERYWHERE. over the crowd,
       // DOTS comes in on black as the street signs end and lifts off to reveal the DOT sign (Omri's order:
       // OMRI, the signs, DOTS, the sign); ARE over Drop it, EVERYWHERE. over the crowd
-      smoothFirstShot && splitWords ? [[0.7, 0.775], [0.826, 0.907], [0.922, 1.04]] : smoothFirstShot ? [[0.905, 1.04]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
+      smoothFirstShot && splitWords ? [[0.6972, 0.7679], [0.816, 0.8925], [0.9057, 1.04]] : smoothFirstShot ? [[0.905, 1.04]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
       beats.forEach(([start, end], index) => {
         const knockout = knockouts[index]
         if (!reduced && knockout) {
@@ -678,7 +684,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       let scrollTimeline = timeline
       const filmEnd = 1
       // Without the portrait the scroll clock begins at the film; everything before it is skipped.
-      const lead = portraitIntro ? filmStart : 0, filmSpan = smoothFirstShot && !reduced ? FILM_SPAN : 1
+      const lead = portraitIntro ? filmStart : 0, filmSpan = smoothFirstShot && !reduced ? filmSpanFor(splitWords) : 1
       if (smoothFirstShot || !portraitIntro) {
         scrollTimeline = gsap.timeline({ paused: true, defaults: { ease: "none" } })
         // Explicit start values, and no immediate render for the film segment: otherwise it would
@@ -805,12 +811,13 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     }
     const timeline = gsap.timeline({ onComplete: () => setPlayState("idle") })
     let from = 0
-    AUTOPLAY.forEach(([until, seconds], index) => {
+    const plan = smoothFirstShot && splitWords ? WORD_AUTOPLAY : AUTOPLAY
+    plan.forEach(([until, seconds], index) => {
       const segmentStart = from
       from = until
       if (until <= start) return
       const share = (until - Math.max(start, segmentStart)) / (until - segmentStart)
-      timeline.to(clock, { time: until, duration: seconds * share, ease: index === AUTOPLAY.length - 1 ? "power2.out" : "none", onUpdate: apply })
+      timeline.to(clock, { time: until, duration: seconds * share, ease: index === plan.length - 1 ? "power2.out" : "none", onUpdate: apply })
     })
     // Moving from the first frame, so the press never feels unanswered
     autoplay.timeline = timeline
