@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
+import { dotFlight } from "@/lib/dot-flight"
 import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Pause, Play, Search, Share2, X } from "lucide-react"
 import { fetchLabelReleases, sharedLabelReleases, selectFeaturedReleases, LABEL_PLAYLIST, type LabelRelease } from "@/lib/releases"
@@ -113,13 +114,13 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
   useGSAP(() => {
     const section = sectionRef.current, stage = stageRef.current, panel = panelRef.current
     const viewport = viewportRef.current, track = trackRef.current
-    if (!section || !stage || !panel || !viewport || !track) return
+    if (!section || !stage || !panel || !viewport || !track || !connectorRef.current || !titleDotRef.current) return
     const header = document.querySelector<HTMLElement>("[data-story-header]")
     const cards = Array.from(track.querySelectorAll<HTMLElement>("[data-release-card]"))
     const heading = panel.querySelector<HTMLElement>("[data-release-heading]")
     const connector = connectorRef.current, period = titleDotRef.current
     const source = document.querySelector<HTMLElement>("[data-story-handoff-dot]")
-    const geometry = { startX: 0, startY: 0, startSize: 7, targetX: 0, targetY: 0, targetSize: 10, width: 1, height: 1, travel: 0, intro: 1, above: 1, distance: 1, top: 0, offsets: [] as number[], cardWidth: 1, gutter: 24 }
+    const geometry = { sourceX: 0, sourceY: 0, sourceSize: 7, targetX: 0, targetY: 0, targetSize: 10, width: 1, height: 1, travel: 0, intro: 1, above: 1, distance: 1, top: 0, offsets: [] as number[], cardWidth: 1, gutter: 24 }
     let trigger: ScrollTrigger | undefined
     let frame = 0, disposed = false, reduced = false, lastActive = -1
     // The progress ruler is set directly: a custom property on the stage restyled every card each frame
@@ -142,13 +143,11 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       section.style.height = reduced ? "auto" : `${geometry.height + geometry.distance - geometry.intro}px`
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       // Measure within the settled About composition, independent of its sticky stage's current offset.
-      // The flying dot lives on the section, directly below the opener's stage while Releases arrives: its start is
-      // the story's dot one stage height up, so both move with the page and the dot never leaves it.
       const sourceBounds = source?.getBoundingClientRect(), storyBounds = story?.getBoundingClientRect()
       if (sourceBounds && storyBounds) {
-        geometry.startX = sourceBounds.left - storyBounds.left + sourceBounds.width / 2
-        geometry.startY = sourceBounds.top - storyBounds.top + sourceBounds.height / 2 - geometry.above
-        geometry.startSize = sourceBounds.width
+        geometry.sourceX = sourceBounds.left - storyBounds.left + sourceBounds.width / 2
+        geometry.sourceY = sourceBounds.top - storyBounds.top + sourceBounds.height / 2
+        geometry.sourceSize = sourceBounds.width
       }
       const target = period?.getBoundingClientRect(), stageBounds = stage.getBoundingClientRect()
       if (target) {
@@ -170,7 +169,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       reduced = Boolean(context.conditions?.reduced)
       measure()
       if (reduced) {
-        if (connector) gsap.set(connector, { opacity: 0 })
+        gsap.set(connector, { opacity: 0 })
         gsap.set(panel, { clipPath: "none" })
         moveTo.current = index => viewport.scrollTo({ left: index / Math.max(1, cards.length - 1) * geometry.travel, behavior: "instant" })
         revealFocus.current = () => undefined
@@ -183,17 +182,8 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
         return () => viewport.removeEventListener("scroll", update)
       }
       const clock = { progress: 0 }
-      const handoff = Boolean(source && connector && period)
-      if (source) gsap.set(source, { opacity: 1 })
-      if (period) gsap.set(period, { opacity: 1 })
-      if (connector) gsap.set(connector, { x: 0, y: 0, scale: 1, opacity: 0 })
-      const sourceOpacity = source ? gsap.quickSetter(source, "opacity") : () => undefined
-      const periodOpacity = period ? gsap.quickSetter(period, "opacity") : () => undefined
-      const dotX = connector ? gsap.quickSetter(connector, "x", "px") : () => undefined
-      const dotY = connector ? gsap.quickSetter(connector, "y", "px") : () => undefined
-      const dotScaleX = connector ? gsap.quickSetter(connector, "scaleX") : () => undefined
-      const dotScaleY = connector ? gsap.quickSetter(connector, "scaleY") : () => undefined
-      const dotOpacity = connector ? gsap.quickSetter(connector, "opacity") : () => undefined
+      const flight = dotFlight(geometry, [.28, .52, .71, .45], connector, source, period)
+      context.add(() => flight.dispose)
       gsap.set(panel, { clipPath: "none" })
       lastClip = ""; lastBridging = ""; lastBridge = ""
       gsap.set(track, { x: 0 })
@@ -210,20 +200,6 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
         const headingProgress = clamp(intro / 0.8)
         setHeadingX(geometry.width * 0.09 * (1 - headingProgress))
         setHeadingOpacity(headingProgress)
-        if (handoff) {
-          // The dot follows the scroll itself, not the smoothed clock: it leaves the story exactly when the opener's
-          // stage lets go and starts moving with Releases, read from where Releases is now (Safari's bars change the
-          // window height without a refresh). It rides on the story for the first stretch, then flies.
-          const handoff = clamp((geometry.above - (geometry.top - window.scrollY)) / geometry.intro)
-          const t = clamp((handoff - .14) / .86), inverse = 1 - t
-          dotX(inverse ** 3 * geometry.startX + 3 * inverse ** 2 * t * (geometry.startX + geometry.width * .45) + 3 * inverse * t ** 2 * (geometry.targetX + geometry.width * .12) + t ** 3 * geometry.targetX)
-          dotY(inverse ** 3 * geometry.startY + 3 * inverse ** 2 * t * (geometry.startY + geometry.height * .5) + 3 * inverse * t ** 2 * (geometry.targetY + geometry.height * .23) + t ** 3 * geometry.targetY)
-          const scale = (geometry.startSize + (geometry.targetSize - geometry.startSize) * t) / 10
-          dotScaleX(scale); dotScaleY(scale)
-          dotOpacity(handoff > 0 && t < 1 ? 1 : 0)
-          sourceOpacity(handoff > 0 ? 0 : 1)
-          periodOpacity(t >= 1 ? 1 : 0)
-        }
         updateActive(travel)
         setRuler(travel)
         // Attributes are only written when they change
@@ -235,8 +211,8 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       const timeline = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
       trigger = ScrollTrigger.create({
         trigger: section, animation: timeline, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.distance}`,
-        scrub: sectionScrub(), invalidateOnRefresh: true, onRefreshInit: measure, onRefresh: render,
-        onToggle: render, onUpdate: render,
+        scrub: sectionScrub(), invalidateOnRefresh: true, onRefreshInit: measure, onRefresh: () => { flight.refresh(); render() },
+        onToggle: render, onUpdate: flight.update,
       })
       // Only keyboard focus scrolls; a mouse press must not move the button out from under the cursor.
       const focusPanel = (event: FocusEvent) => {
@@ -349,10 +325,10 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
 
   return <>
     <section id="releases" ref={sectionRef} className={styles.section} aria-labelledby="cd-releases-title" aria-describedby="cd-release-instructions" aria-busy={loading}>
-      <div ref={stageRef} className={styles.stage}>
+      <div ref={stageRef} className={styles.stage} data-release-stage>
         <div ref={panelRef} className={styles.panel}>
           <div className={styles.masthead} data-release-heading>
-            <div><p className={styles.kicker}>Most streamed from Collecting Dots</p><h2 id="cd-releases-title">RELEASES<span className={styles.titleDot} ref={titleDotRef} aria-hidden="true">.</span></h2></div>
+            <div><p className={styles.kicker}>Most streamed from Collecting Dots</p><h2 id="cd-releases-title">RELEASES<span className={styles.titleDot} ref={titleDotRef} data-release-handoff-dot aria-hidden="true">.</span></h2></div>
             <a className={styles.spotify} href={LABEL_PLAYLIST} target="_blank" rel="noopener noreferrer">Listen on Spotify <ArrowUpRight size={16} /></a>
           </div>
           <p className={styles.srOnly} id="cd-release-instructions">Scroll down to move through the records horizontally. Use the arrow buttons or open the full catalogue to browse every release.</p>
@@ -379,7 +355,6 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
           <p className={styles.notice} role="status">{notice || (copied ? "Release link copied." : "")}</p>
         </div>
       </div>
-      {/* Outside the clipped stage: while Releases arrives the dot starts on the story, above the stage's top edge */}
       <span className={styles.connector} ref={connectorRef} data-about-release-dot aria-hidden="true" />
     </section>
     <dialog ref={dialogRef} className={styles.catalogue} aria-labelledby="cd-catalogue-title" onClose={() => setCatalogueOpen(false)}>

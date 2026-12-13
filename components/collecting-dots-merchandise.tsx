@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
+import { dotFlight } from "@/lib/dot-flight"
 import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react"
 import { BUNDLED_MERCH, fetchMerch, type MerchImage, type MerchProduct } from "@/lib/merchandise"
@@ -113,11 +114,9 @@ export default function CollectingDotsMerchandise() {
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       const bounds = stage.getBoundingClientRect(), target = hole.getBoundingClientRect()
       geometry.targetX = target.left - bounds.left + target.width / 2; geometry.targetY = target.top - bounds.top + target.height / 2; geometry.targetSize = target.width
-      // The flying dot lives on the section, directly below the Archive stage while Merch arrives: its start is the
-      // archive's light one Archive stage height up, so both move with the page and the dot never leaves it.
       const origin = source?.getBoundingClientRect(), archive = archiveStage?.getBoundingClientRect()
       geometry.sourceX = origin && archive ? origin.left - archive.left + origin.width / 2 : geometry.width * .04
-      geometry.sourceY = (origin && archive ? origin.top - archive.top + origin.height / 2 : geometry.height * .28) - geometry.above
+      geometry.sourceY = (origin && archive ? origin.top - archive.top + origin.height / 2 : geometry.height * .28)
       geometry.sourceSize = origin?.width || 6
     }
     const media = gsap.matchMedia()
@@ -127,33 +126,22 @@ export default function CollectingDotsMerchandise() {
       if (reduced) {
         gsap.set([content, title, hole], { clearProps: "opacity" })
         if (header) delete header.dataset.merchBridge
-        if (source) delete source.dataset.merchDeparted
         gsap.set(connector, { opacity: 0 }); stage.dataset.merchReady = "true"; enter.current = () => undefined
       } else {
         const clock = { progress: 0 }
         const titleOpacity = gsap.quickSetter(title, "opacity")
         const contentOpacity = gsap.quickSetter(content, "opacity")
-        const dotX = gsap.quickSetter(connector, "x", "px"), dotY = gsap.quickSetter(connector, "y", "px"), dotOpacity = gsap.quickSetter(connector, "opacity")
-        const dotScaleX = gsap.quickSetter(connector, "scaleX"), dotScaleY = gsap.quickSetter(connector, "scaleY"), holeOpacity = gsap.quickSetter(hole, "opacity")
+        const flight = dotFlight(geometry, [.24, .46, .52, .38], connector, source, hole, "merchDeparted")
+        context.add(() => flight.dispose)
         const render = () => {
           const intro = clamp(clock.progress * geometry.range / geometry.intro)
           titleOpacity(smooth((intro - .15) / .35))
           contentOpacity(smooth((intro - .22) / .5))
-          // The dot follows the scroll itself, not the smoothed clock: it leaves the light exactly when the Archive
-          // stage lets go and starts moving with Merch, read from where Merch is now (Safari's bars change the
-          // window height without a refresh). It rides on the light for the first stretch, then flies.
-          const handoff = clamp((geometry.above - (geometry.top - window.scrollY)) / geometry.intro)
-          const t = clamp((handoff - .14) / .8), inverse = 1 - t
-          dotX(inverse ** 3 * geometry.sourceX + 3 * inverse ** 2 * t * geometry.width * .22 + 3 * inverse * t ** 2 * geometry.width * .48 + t ** 3 * geometry.targetX)
-          dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * (geometry.sourceY + geometry.height * .3) + 3 * inverse * t ** 2 * geometry.height * .08 + t ** 3 * geometry.targetY)
-          const scale = (geometry.sourceSize + (geometry.targetSize - geometry.sourceSize) * t) / 10
-          dotScaleX(scale); dotScaleY(scale); dotOpacity(handoff > 0 && t < 1 ? 1 : 0); holeOpacity(t >= 1 ? 1 : 0)
-          if (source) source.dataset.merchDeparted = String(handoff > 0)
           stage.dataset.merchReady = String(intro >= .47); stage.dataset.merchProgress = String(clock.progress)
           if (header) header.dataset.merchBridge = String(intro > 0 && intro < .97)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
-        const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render, onUpdate: render })
+        const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: () => { flight.refresh(); render() }, onUpdate: flight.update })
         enter.current = () => window.scrollTo({ top: geometry.top, behavior: "instant" })
         focus = event => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) enter.current() }
         stage.addEventListener("focusin", focus)
@@ -170,7 +158,6 @@ export default function CollectingDotsMerchandise() {
     void document.fonts.ready.then(schedule)
     return () => {
       disposed = true; cancelAnimationFrame(refreshFrame); observer.disconnect(); media.revert(); section.style.removeProperty("height"); enter.current = () => undefined
-      if (source) delete source.dataset.merchDeparted
       if (header) { delete header.dataset.merchTone; delete header.dataset.merchBridge }
     }
   }, { scope: sectionRef })
@@ -231,7 +218,6 @@ export default function CollectingDotsMerchandise() {
         {multiple && <button className={styles.next} aria-label="Next product" onClick={() => browse(1)}><ArrowRight /></button>}
       </div>
     </div>
-    {/* Outside the clipped stage: while Merch arrives the dot starts on the Archive light, above the stage's top edge */}
     <span className={styles.connector} ref={connectorRef} aria-hidden="true" data-merch-connector />
   </section>
 }

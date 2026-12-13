@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
+import { dotFlight } from "@/lib/dot-flight"
 import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowLeft, ArrowUpRight, X } from "lucide-react"
 import { buildApiUrl } from "@/lib/api"
@@ -99,9 +100,7 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       const origin = source?.getBoundingClientRect(), sourceStage = source?.closest("section")?.querySelector("[data-artist-stage]")?.getBoundingClientRect()
       const sourceHeading = source?.closest<HTMLElement>("[data-artist-heading]"), sourcePanel = source?.closest<HTMLElement>("[data-artist-panel]")
       geometry.sourceX = origin && sourceStage ? origin.left - sourceStage.left + origin.width / 2 - (sourceHeading ? Number(gsap.getProperty(sourceHeading, "x")) || 0 : 0) : geometry.width * .3
-      // The flying dot lives on the section, directly below the Artists stage while Events arrives: its start is the
-      // ARTISTS period one Artists stage height up, so both move with the page and the dot never leaves it.
-      geometry.sourceY = (origin && sourceStage ? origin.top - sourceStage.top + origin.height / 2 - (sourcePanel ? Number(gsap.getProperty(sourcePanel, "y")) || 0 : 0) : geometry.height * .2) - geometry.above
+      geometry.sourceY = (origin && sourceStage ? origin.top - sourceStage.top + origin.height / 2 - (sourcePanel ? Number(gsap.getProperty(sourcePanel, "y")) || 0 : 0) : geometry.height * .2)
       geometry.sourceSize = origin?.width || 10
       const target = period.getBoundingClientRect(), bounds = stage.getBoundingClientRect()
       geometry.targetX = target.left - bounds.left + target.width / 2
@@ -112,7 +111,6 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
     media.add({ reduced: "(prefers-reduced-motion: reduce)", standard: "(prefers-reduced-motion: no-preference)" }, context => {
       reduced = Boolean(context.conditions?.reduced); setReducedMode(reduced); measure()
       if (reduced) {
-        if (source) delete source.dataset.eventDeparted
         gsap.set(connector, { opacity: 0 })
         gsap.set(stage, { "--events-entry": 1 })
         gsap.set(photos, { opacity: (_, element) => Number(element.dataset.eventPhoto) === 0 ? 1 : 0 })
@@ -128,14 +126,12 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       gsap.set(stage, { "--events-entry": 0 })
       // The page itself brings the photographs in now; they no longer slide together from the sides
       gsap.set([left, right], { x: 0, y: 0, rotation: 0, opacity: 1 }); gsap.set(dark, { opacity: 1 })
-      gsap.set(connector, { x: 0, y: 0, scale: 1, opacity: 0 })
-      gsap.set(period, { opacity: 0 })
       const headingOpacity = gsap.quickSetter(heading, "opacity"), headingY = gsap.quickSetter(heading, "y", "px"), footerOpacity = gsap.quickSetter(footer, "opacity")
       const photoOpacity = photos.map(photo => gsap.quickSetter(photo, "opacity"))
       const ticketSetters = tickets.map(ticket => ({ y: gsap.quickSetter(ticket, "y", "px"), scaleX: gsap.quickSetter(ticket, "scaleX"), scaleY: gsap.quickSetter(ticket, "scaleY"), rotate: gsap.quickSetter(ticket, "rotation", "deg"), opacity: gsap.quickSetter(ticket, "opacity") }))
       const citySetters = cities.map(city => ({ y: gsap.quickSetter(city, "y", "px"), opacity: gsap.quickSetter(city, "opacity") }))
-      const dotX = gsap.quickSetter(connector, "x", "px"), dotY = gsap.quickSetter(connector, "y", "px"), dotScaleX = gsap.quickSetter(connector, "scaleX"), dotScaleY = gsap.quickSetter(connector, "scaleY"), dotOpacity = gsap.quickSetter(connector, "opacity")
-      const periodOpacity = gsap.quickSetter(period, "opacity")
+      const flight = dotFlight(geometry, [.88, .28, .58, .67], connector, source, period, "eventDeparted")
+      context.add(() => flight.dispose)
       const render = () => {
         const distance = clock.progress * geometry.range, intro = clamp(distance / geometry.intro)
         const position = Math.min(Math.max(0, tickets.length - 1), Math.max(0, (distance - geometry.intro) / geometry.step))
@@ -151,19 +147,6 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
         citySetters.forEach((set, i) => { set.y((i - position) * 80 + (1 - intro) * 35); set.opacity(clamp(1 - Math.abs(i - position) * 2.5) * clamp((intro - .5) / .5)) })
         const selected = Math.min(Math.max(0, tickets.length - 1), Math.floor(position + .5))
         if (selected !== lastActive) { lastActive = selected; setActive(selected) }
-        // The dot follows the scroll itself, not the smoothed clock: it leaves the period exactly when the Artists
-        // stage lets go and starts moving with Events, read from where Events is now (Safari's bars change the
-        // window height without a refresh). It rides on the period for the first stretch, then flies.
-        const handoff = clamp((geometry.above - (geometry.top - window.scrollY)) / geometry.intro)
-        const t = clamp((handoff - .14) / .86), inverse = 1 - t
-        dotX(inverse ** 3 * geometry.sourceX + 3 * inverse ** 2 * t * geometry.width * .68 + 3 * inverse * t ** 2 * geometry.width * .54 + t ** 3 * geometry.targetX)
-        dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * (geometry.sourceY + geometry.height * .6) + 3 * inverse * t ** 2 * geometry.height * .38 + t ** 3 * geometry.targetY)
-        const scale = (geometry.sourceSize + (geometry.targetSize - geometry.sourceSize) * t) / 10
-        dotScaleX(scale); dotScaleY(scale); dotOpacity(handoff > 0 && t < 1 ? 1 : 0)
-        // Artists owns the source's arrival opacity; use a separate handoff flag
-        // so a late artist render cannot restore a second dot during departure.
-        if (source) source.dataset.eventDeparted = String(handoff > 0)
-        periodOpacity(t >= 1 ? 1 : 0)
         stage.style.setProperty("--events-entry", String(clamp(intro / .55)))
         stage.dataset.eventsReady = String(intro >= .99)
         stage.dataset.eventProgress = String(clock.progress); stage.dataset.eventPosition = String(position)
@@ -171,7 +154,7 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       }
       const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
       const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(),
-        onRefreshInit: measure, onRefresh: render, onToggle: render, onUpdate: render,
+        onRefreshInit: measure, onRefresh: () => { flight.refresh(); render() }, onUpdate: flight.update,
       })
       ScrollTrigger.create({ trigger: section, start: () => geometry.top - geometry.intro * .1, end: () => `bottom top+=${geometry.headerHeight / 2}`,
         onToggle: self => { if (header) header.dataset.eventTone = self.isActive ? "dark" : "" },
@@ -195,7 +178,6 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
     return () => {
       disposed = true; cancelAnimationFrame(refreshFrame); observer.disconnect(); media.revert(); section.style.removeProperty("height")
       moveTo.current = () => undefined
-      if (source) delete source.dataset.eventDeparted
       if (header) { delete header.dataset.eventBridge; delete header.dataset.eventTone }
     }
   }, { scope: sectionRef, dependencies: [featured], revertOnUpdate: true })
@@ -227,7 +209,6 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
         {!featured.length && <div className={styles.empty} role="status">{loading ? "Gathering the programme…" : failed ? <>The programme is taking a moment.<button onClick={() => setLoadKey(value => value + 1)}>Try again</button></> : "The next gathering is taking shape. Check back for new dates."}</div>}
         <footer ref={footerRef} className={styles.footer}><p>From the collection.<br /><span>Into the crowd.</span></p><div className={styles.selectors} aria-label="Featured events">{featured.map((event, index) => <button key={event.id} aria-label={`Show ${event.city} event`} aria-pressed={current === index} onClick={() => moveTo.current(index)}><span>{String(index + 1).padStart(2, "0")}</span><i aria-hidden="true" /></button>)}</div><button className={styles.programmeButton} onClick={() => { setProgrammeTab(programme.upcoming.length ? "upcoming" : "past"); showProgramme() }} disabled={!events.length}>Full programme<span>({events.length})</span><ArrowUpRight size={18} /></button></footer>
       </div>
-      {/* Outside the clipped stage: while Events arrives the dot starts on the ARTISTS period, above the stage's top edge */}
       <span className={styles.connector} ref={connectorRef} aria-hidden="true" data-events-connector />
     </section>
     <dialog className={styles.programme} ref={dialogRef} aria-labelledby="cd-events-programme-title" onClose={() => setProgrammeOpen(false)}>

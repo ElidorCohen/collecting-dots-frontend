@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react
 import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
+import { dotFlight } from "@/lib/dot-flight"
 import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowLeft, ArrowUpRight, Play, Search, X } from "lucide-react"
 import { ARCHIVE_CHANNEL, SAVED_RECORDINGS, featureRecordings, mapArchiveVideos, type ArchiveVideo } from "@/lib/archive"
@@ -88,9 +89,7 @@ export default function CollectingDotsArchive() {
       const origin = source?.getBoundingClientRect(), eventStage = source?.closest<HTMLElement>("[data-event-stage]")
       const eventBounds = eventStage?.getBoundingClientRect(), eventHeading = source?.closest<HTMLElement>("[data-event-heading]")
       geometry.sourceX = origin && eventBounds ? origin.left - eventBounds.left + origin.width / 2 : geometry.width * .25
-      // The flying dot lives on the section, directly below the Events stage while Archive arrives: its start is the
-      // EVENTS period one Events stage height up, so both move with the page and the dot never leaves it.
-      geometry.sourceY = (origin && eventBounds ? origin.top - eventBounds.top + origin.height / 2 - (eventHeading ? Number(gsap.getProperty(eventHeading, "y")) || 0 : 0) : geometry.height * .2) - geometry.above
+      geometry.sourceY = (origin && eventBounds ? origin.top - eventBounds.top + origin.height / 2 - (eventHeading ? Number(gsap.getProperty(eventHeading, "y")) || 0 : 0) : geometry.height * .2)
       geometry.sourceSize = origin?.width || 10
       const photo = eventStage?.querySelector<HTMLImageElement>("[data-event-photo]:last-child img")
       if (photo && bridgeImageRef.current) {
@@ -103,7 +102,6 @@ export default function CollectingDotsArchive() {
     media.add({ reduced: "(prefers-reduced-motion: reduce)", standard: "(prefers-reduced-motion: no-preference)" }, context => {
       reduced = Boolean(context.conditions?.reduced); measure()
       if (reduced) {
-        if (source) delete source.dataset.archiveDeparted
         gsap.set(connector, { opacity: 0 }); stage.dataset.archiveReady = "true"
         enterArchive.current = () => undefined
       } else {
@@ -111,8 +109,8 @@ export default function CollectingDotsArchive() {
         const bridgeOpacity = gsap.quickSetter(bridge, "opacity"), bridgeClip = gsap.quickSetter(bridge, "clipPath")
         const headingOpacity = gsap.quickSetter(heading, "opacity"), headingY = gsap.quickSetter(heading, "y", "px")
         const contentOpacity = gsap.quickSetter(content, "opacity"), footerOpacity = gsap.quickSetter(footer, "opacity")
-        const dotX = gsap.quickSetter(connector, "x", "px"), dotY = gsap.quickSetter(connector, "y", "px"), dotOpacity = gsap.quickSetter(connector, "opacity")
-        const dotScaleX = gsap.quickSetter(connector, "scaleX"), dotScaleY = gsap.quickSetter(connector, "scaleY"), lightOpacity = gsap.quickSetter(light, "opacity")
+        const flight = dotFlight(geometry, [.64, .53, .2, .62], connector, source, light, "archiveDeparted")
+        context.add(() => flight.dispose)
         const render = () => {
           const intro = clamp(clock.progress * geometry.range / geometry.intro), collapse = smooth(intro / .82)
           stage.style.setProperty("--archive-entry", "1")
@@ -122,21 +120,11 @@ export default function CollectingDotsArchive() {
           const text = clamp((intro - .28) / .42)
           headingOpacity(text); headingY(22 * (1 - text))
           contentOpacity(clamp((intro - .52) / .4)); footerOpacity(clamp((intro - .72) / .28))
-          // The dot follows the scroll itself, not the smoothed clock: it leaves the period exactly when the Events
-          // stage lets go and starts moving with Archive, read from where Archive is now (Safari's bars change the
-          // window height without a refresh). It rides on the period for the first stretch, then flies.
-          const handoff = clamp((geometry.above - (geometry.top - window.scrollY)) / geometry.intro)
-          const t = clamp((handoff - .14) / .78), inverse = 1 - t
-          dotX(inverse ** 3 * geometry.sourceX + 3 * inverse ** 2 * t * geometry.width * .5 + 3 * inverse * t ** 2 * geometry.width * .18 + t ** 3 * geometry.targetX)
-          dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * (geometry.sourceY + geometry.height * .45) + 3 * inverse * t ** 2 * geometry.height * .4 + t ** 3 * geometry.targetY)
-          const scale = (geometry.sourceSize + (geometry.targetSize - geometry.sourceSize) * t) / 10
-          dotScaleX(scale); dotScaleY(scale); dotOpacity(handoff > 0 && t < 1 ? 1 : 0); lightOpacity(t >= 1 ? 1 : 0)
-          if (source) source.dataset.archiveDeparted = String(handoff > 0)
           stage.dataset.archiveReady = String(intro >= .99)
           stage.dataset.archiveProgress = String(clock.progress)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, ease: "none", paused: true, onUpdate: render })
-        const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render, onUpdate: render })
+        const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: () => { flight.refresh(); render() }, onUpdate: flight.update })
         enterArchive.current = () => window.scrollTo({ top: geometry.top, behavior: "instant" })
         const focus = (event: FocusEvent) => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) enterArchive.current() }
         stage.addEventListener("focusin", focus)
@@ -154,7 +142,6 @@ export default function CollectingDotsArchive() {
     return () => {
       disposed = true; cancelAnimationFrame(refreshFrame); observer.disconnect(); media.revert(); section.style.removeProperty("height")
       enterArchive.current = () => undefined
-      if (source) delete source.dataset.archiveDeparted
       if (header) delete header.dataset.archiveTone
     }
   }, { scope: sectionRef })
@@ -204,7 +191,6 @@ export default function CollectingDotsArchive() {
         </div>
         <footer className={styles.footer} ref={footerRef}><p>The moments pass.<br /><span>The music stays.</span></p><div className={styles.feedStatus} role="status">{refreshing ? "Updating the collection…" : saved ? <>Saved selection<button onClick={() => setLoadKey(value => value + 1)}>Refresh</button></> : "From our YouTube channel"}</div><button onClick={() => { setQuery(""); setMode("library") }}>All recordings<span>({videos.length})</span><ArrowUpRight size={17} /></button></footer>
       </div>
-      {/* Outside the clipped stage: while Archive arrives the dot starts on the EVENTS period, above the stage's top edge */}
       <span className={styles.connector} ref={connectorRef} aria-hidden="true" data-archive-connector />
     </section>
     <dialog ref={dialogRef} className={styles.dialog} aria-labelledby="cd-archive-dialog-title" onClose={() => { setMode(null); setPlaying(null) }}>
