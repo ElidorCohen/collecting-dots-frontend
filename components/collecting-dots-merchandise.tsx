@@ -5,7 +5,7 @@ import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { sectionScrub } from "@/lib/scroll-feel"
-import { ArrowLeft, ArrowRight, ArrowUpRight, Images } from "lucide-react"
+import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react"
 import { BUNDLED_MERCH, fetchMerch, type MerchImage, type MerchProduct } from "@/lib/merchandise"
 import styles from "./collecting-dots-merchandise.module.css"
 
@@ -56,7 +56,18 @@ export default function CollectingDotsMerchandise() {
     const start = swipe.current; swipe.current = null
     if (!start || start.id !== event.pointerId) return
     const dx = event.clientX - start.x, dy = event.clientY - start.y
-    if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.4) browse(dx < 0 ? 1 : -1)
+    if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.4) { swiped.current = true; browse(dx < 0 ? 1 : -1) }
+  }
+  // A tap on the photo shows the piece's next angle (the click after a swipe is ignored)
+  const swiped = useRef(false)
+  function showAngle(index: number) {
+    if (index === view) return
+    setDirection(index > view ? 1 : -1); setView(index)
+  }
+  function tapPhoto(event: React.MouseEvent) {
+    if (swiped.current) { swiped.current = false; return }
+    if ((event.target as HTMLElement).closest("button") || product.images.length < 2) return
+    showAngle((view + 1) % product.images.length)
   }
 
   // Once the section is close, the photos a tap away (both neighbours and this piece's other angles) load ahead,
@@ -191,16 +202,17 @@ export default function CollectingDotsMerchandise() {
       </h2>
       <div className={styles.content} ref={contentRef}>
         <div className={styles.photo} style={{ aspectRatio: `${image.width} / ${image.height}` }}
-          onPointerDown={swipeStart} onPointerUp={swipeEnd} onPointerCancel={() => { swipe.current = null }}>
+          data-angles={product.images.length > 1 || undefined} onClick={tapPhoto}
+          onPointerDown={event => { swiped.current = false; swipeStart(event) }} onPointerUp={swipeEnd} onPointerCancel={() => { swipe.current = null }}>
           <img key={`${product.id}-${view}`} data-from={direction > 0 ? "right" : direction < 0 ? "left" : undefined} src={image.src} srcSet={imageSet(image)}
             sizes={PHOTO_SIZES}
             width={image.width} height={image.height} alt={`${product.shortName} — ${image.label}`}
             loading="lazy" decoding="async" draggable={false} />
           {product.images.length > 1 && (
-            <button className={styles.angle} onClick={() => { setDirection(1); setView((view + 1) % product.images.length) }}
-              aria-label={`Next photo of ${product.shortName}, showing ${image.label} (${view + 1} of ${product.images.length})`}>
-              <Images size={17} />{view + 1}/{product.images.length}
-            </button>
+            <div className={styles.angles} aria-label={`Photos of ${product.shortName}`}>
+              {product.images.map((photo, index) => <button key={photo.src} aria-label={`${photo.label} (${index + 1} of ${product.images.length})`}
+                aria-pressed={view === index} onClick={() => showAngle(index)} />)}
+            </div>
           )}
         </div>
         <div className={styles.details} aria-live="polite" aria-atomic="true">
