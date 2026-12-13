@@ -10,6 +10,8 @@ const securityHeaders = [
 
 const nextConfig = {
   poweredByHeader: false,
+  // Dev server only: let a phone on the same Wi-Fi open it by this Mac's network name or a home-network address
+  allowedDevOrigins: ['*.local', '192.168.*.*', '10.*.*.*'],
   images: {
     unoptimized: true,
   },

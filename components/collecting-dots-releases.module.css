@@ -8,41 +8,18 @@
 .masthead h2 > span, .catalogueHeader h2 > span { color: var(--orange); }
 .spotify, .nextChapter { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font: 12px/1.4 var(--font-label), sans-serif; text-transform: uppercase; }
 .spotify { padding: 12px 0 4px; border-bottom: 1px solid #55574e; }
-/* The vertical carousel: a tracklist on the left, the covers rising through the middle, the current record's
-   details on the right. Everything is centred on one line; the scroll moves records through it. */
-.body { position: relative; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 36vw) minmax(190px, 17vw); gap: 0 clamp(28px, 3.4vw, 64px); padding: 0 var(--gutter); }
-.reel, .covers { position: relative; min-height: 0; margin: 0; padding: 0; list-style: none; overflow: clip; mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); }
-.reel { --row: clamp(100px, 15svh, 144px); }
-.row { position: absolute; left: 0; right: 0; top: calc(50% - var(--row) / 2); height: var(--row); will-change: transform, opacity; }
-.row > button { display: flex; align-items: center; gap: clamp(14px, 1.6vw, 28px); width: 100%; height: 100%; text-align: left; color: inherit; }
-.rowNumber { position: relative; flex: 0 0 auto; width: 3.2em; font: 11px/1 var(--font-label), sans-serif; font-variant-numeric: tabular-nums; color: #9fa296; }
-/* The orange dot marks the record on the centre line, the same dot that runs through the whole site */
-.rowNumber::after { content: ''; position: absolute; left: calc(100% - 6px); top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--orange); opacity: 0; transform: scale(.3); transition: opacity .35s, transform .35s; }
-.row[data-active="true"] .rowNumber { color: var(--paper); }
-.row[data-active="true"] .rowNumber::after { opacity: 1; transform: none; }
-.rowText { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.rowTitle { font: 400 clamp(28px, 3.2vw, 56px)/.92 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.035em; text-transform: uppercase; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.rowArtist { font: 11px/1.3 var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .03em; color: #aeb1a4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.viewport { position: relative; min-height: 0; overflow: clip; display: flex; align-items: center; container-type: size; }
+.track { position: relative; display: flex; align-items: flex-start; flex: 0 0 auto; gap: clamp(24px, 4vw, 76px); padding: 0 var(--gutter); width: max-content; will-change: transform; }
+.record { flex: 0 0 auto; width: min(33vw, 41svh, calc(100cqh - 132px), 440px); min-width: 0; }
+.artwork { position: relative; display: block; aspect-ratio: 1; width: 100%; background: #282b24; overflow: clip; }
+.artwork img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.artworkLink { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 32px; height: 32px; background: var(--paper); color: var(--ink); border-radius: 50%; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
+.artwork:focus-visible .artworkLink { opacity: 1; transform: none; }
 @media (hover: hover) and (pointer: fine) {
-.row:not([data-active="true"]) > button:hover .rowTitle { color: var(--orange); } }
-.covers { container-type: size; mask-image: linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent); }
-.cover { --size: min(64cqh, 100cqw); position: absolute; top: 50%; left: 50%; width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); display: block; background: #282b24; overflow: clip; will-change: transform, opacity; }
-.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cover:not([data-active="true"]) { pointer-events: none; }
-.cover:focus-visible .artworkLink { opacity: 1; transform: none; }
-@media (hover: hover) and (pointer: fine) {
-.cover:hover .artworkLink { opacity: 1; transform: none; } }
-.meta { align-self: center; min-width: 0; animation: metaIn .5s cubic-bezier(.2, .7, .2, 1) both; }
-@keyframes metaIn { from { opacity: 0; transform: translateY(14px); } }
-.metaNumber { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 18px; font: 400 clamp(56px, 5.4vw, 96px)/.8 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.05em; }
-.metaNumber > span { padding-top: .2em; color: #888d7d; font: 11px/1 var(--font-label), sans-serif; letter-spacing: .04em; }
-.metaTitle { display: none; margin: 0 0 6px; font: 400 26px/.95 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.03em; text-transform: uppercase; }
-.metaArtist { margin: 0 0 6px; font-size: clamp(16px, 1.25vw, 20px); line-height: 1.2; letter-spacing: -.02em; }
-.metaDetails { margin: 0 0 22px; color: #9fa296; font: 11px/1.4 var(--font-label), sans-serif; }
-.meta .audioProgress { background: transparent; }
-/* The last stop: a card the size of a cover that opens the whole catalogue. Paper instead of artwork, with
-   more covers from the catalogue fading underneath, like a crate waiting to be flipped through. */
-.crateCard { container-type: size; padding: 0; border: 0; text-align: left; color: var(--ink); background: var(--paper); cursor: pointer; }
+.artwork:hover .artworkLink { opacity: 1; transform: none; } }
+/* The last stop: a white card the size of a cover that opens the whole catalogue, with more covers
+   from the catalogue faded underneath, like a crate waiting to be flipped through. */
+.crateCard { position: relative; display: block; aspect-ratio: 1; width: 100%; padding: 0; border: 0; overflow: clip; container-type: size; text-align: left; color: var(--ink); background: #fff; cursor: pointer; }
 .crateMosaic { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); opacity: .09; filter: grayscale(1) blur(1.5px); mix-blend-mode: multiply; transition: opacity .5s; }
 .crateMosaic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .crateText { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(18px, 7%, 32px); }
@@ -50,23 +27,10 @@
 .crateKicker::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 10px; border-radius: 50%; background: var(--orange); vertical-align: 1px; }
 .crateTitle { font: 400 clamp(26px, 14cqmin, 72px)/.86 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; text-transform: uppercase; }
 .crateTitle i { display: inline-block; width: .14em; height: .14em; margin-left: .02em; border-radius: 50%; background: var(--orange); color: transparent; overflow: hidden; vertical-align: .005em; }
-.crateCount { display: flex; align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px solid #11131033; font: 12px/1 var(--font-label), sans-serif; text-transform: uppercase; }
-.crateCount svg { transition: transform .25s; }
+.crateArrow { align-self: end; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: #fff; transition: background .25s, transform .25s; }
 @media (hover: hover) and (pointer: fine) {
 .crateCard:hover .crateMosaic { opacity: .2; filter: grayscale(1); }
-.crateCard:hover .crateCount svg { transform: translate(3px, -3px); color: var(--orange); } }
-.cardRow .rowTitle { color: var(--orange); }
-.catalogueOpen { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--paper); color: var(--ink); font: 12px/1 var(--font-label), sans-serif; text-transform: uppercase; }
-@media (hover: hover) and (pointer: fine) {
-.catalogueOpen:hover { background: var(--orange); color: var(--paper); } }
-.stillList { display: none; }
-.record { flex: 0 0 auto; width: min(33vw, 41svh, 440px); min-width: 0; }
-.artwork { position: relative; display: block; aspect-ratio: 1; width: 100%; background: #282b24; overflow: clip; }
-.artwork img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.artworkLink { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 32px; height: 32px; background: var(--paper); color: var(--ink); border-radius: 50%; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
-.artwork:focus-visible .artworkLink { opacity: 1; transform: none; }
-@media (hover: hover) and (pointer: fine) {
-.artwork:hover .artworkLink { opacity: 1; transform: none; } }
+.crateCard:hover .crateArrow { background: var(--orange); transform: translate(3px, -3px); } }
 .recordHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 16px; }
 .recordHeading h3 { margin: 0; min-height: 2.16em; font-size: clamp(16px, 1.2vw, 19px); line-height: 1.08; font-weight: 500; letter-spacing: -.03em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .recordHeading > span { color: #9fa296; font: 11px/1.4 var(--font-label), sans-serif; }
@@ -94,7 +58,7 @@
 .arrows button:hover:enabled { background: var(--paper); color: var(--ink); } }
 .arrows button:disabled { opacity: .25; }
 .nextChapter { min-height: 44px; }
-.state { position: absolute; left: var(--gutter); top: 40%; margin: 0; font-size: 16px; color: #aeb1a4; }
+.state { position: absolute; left: var(--gutter); top: 40%; font-size: 16px; color: #aeb1a4; }
 .state a { display: flex; align-items: center; gap: 10px; margin-top: 20px; }
 .state button { margin-top: 20px; text-decoration: underline; }
 .notice { position: absolute; bottom: 8px; left: var(--gutter); margin: 0; font: 12px/1.2 var(--font-label), sans-serif; color: #ff9a83; }
@@ -119,18 +83,8 @@
   .section { --gutter: 24px; }
   .panel { padding-top: 96px; padding-bottom: calc(24px + var(--dock-space)); gap: 24px; }
   .spotify { font-size: 11px; }
-  /* Phones and tablets: the covers carousel, with the current record's details under it */
-  .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
-  .reel { display: none; }
-  .cover { --size: min(76cqh, 100cqw); }
-  .meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 16px; }
-  .metaNumber { display: none; }
-  .metaTitle { display: block; grid-column: 1; }
-  .metaArtist { grid-column: 1; margin: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .metaDetails { grid-column: 2; grid-row: 2 / 4; align-self: end; margin: 0; text-align: right; }
-  .meta .recordActions, .meta .audioProgress { grid-column: 1 / -1; }
-  .meta .recordActions { margin-top: 10px; }
-  .meta .catalogueOpen { grid-column: 1 / -1; justify-self: start; margin-top: 12px; }
+  .record { width: min(72vw, 40svh, calc(100cqh - 132px)); }
+  .track { gap: 24px; }
   .catalogue { padding-right: 24px; padding-left: 24px; }
   .catalogueGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; }
   .footer { gap: 16px; flex-wrap: wrap; }
@@ -157,19 +111,17 @@
 }
 @media (max-height: 700px) and (min-width: 900px) {
   .panel { padding-top: 86px; gap: 16px; padding-bottom: 16px; }
-  .reel { --row: 84px; }
-  .metaNumber { margin-bottom: 14px; }
-  .metaDetails { margin-bottom: 14px; }
+  .record { width: min(33vw, 35svh, calc(100cqh - 132px), 440px); }
+  .recordHeading { margin-top: 12px; }
   .footer { padding-top: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .section { margin-top: 0; scroll-margin-top: 0; background: var(--ink); }
   .stage { position: relative; height: auto; overflow: hidden; }
   .panel { position: relative; display: flex; flex-direction: column; padding-top: 100px; clip-path: none; }
-  .body { display: none; }
-  .stillList { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(72vw, 260px), 1fr)); gap: 40px 3vw; padding: 8px var(--gutter) 24px; }
-  .stillList .record { width: 100%; }
-  .meta { animation: none; }
+  .viewport { overflow-x: auto; container-type: normal; padding: 8px 0 24px; scrollbar-width: thin; scrollbar-color: #888d7d #111310; }
+  .track { will-change: auto; }
+  .record { width: min(72vw, 360px); }
   .state { position: relative; left: auto; top: auto; padding: 40px var(--gutter); }
   .artworkLink { transition: none; }
 }

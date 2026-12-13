@@ -509,7 +509,7 @@ export default function CollectingDotsArtists() {
                   <span className={styles.moreCount}>{artists.length} artists<ArrowUpRight size={16} /></span>
                 </span>
               </button>
-              <div className={styles.cardCaption}><span className={styles.cardNumber}>A–Z</span><h3>Every artist</h3><ArrowUpRight size={17} aria-hidden="true" /></div>
+              <div className={styles.cardCaption}><span className={styles.cardNumber}>A–Z</span><h3>All Artists</h3><ArrowUpRight size={17} aria-hidden="true" /></div>
             </li>}</ul></div>
             {loading && <p className={styles.empty} role="status">Gathering the artists…</p>}
             {!loading && !failed && !filtered.length && <p className={styles.empty} role="status">No artists found. Try another name.</p>}
