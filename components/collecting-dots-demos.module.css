@@ -19,7 +19,8 @@
 .coverShadow > i { background: #0005; }
 .coverFace::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6%; border-top: 1px solid #17201920; background: linear-gradient(178deg, #1720190c, transparent 50%); }
 /* The coral dot sits in the logo square's cut-out (centred at 115.76, 115.35 of 150.04); it lives outside the masked face so it stays visible */
-.recordHole { position: absolute; left: calc(77.15% - 8px); top: calc(76.88% - 8px); width: 16px; height: 16px; border-radius: 50%; background: var(--orange); }
+/* The coral dot stands on the sleeve's top edge (lib/demo-sleeve.ts) */
+.recordHole { position: absolute; left: calc(85% - 8px); top: -16px; width: 16px; height: 16px; border-radius: 50%; background: var(--orange); }
 /* Ends before the cut-out dot in the lower right */
 .sleeveCaption { display: flex; justify-content: space-between; align-items: center; margin-top: 50px; padding-bottom: 16px; border-bottom: 1px solid #eee8dd61; gap: 18px; font: 12px/1.4 var(--font-label), sans-serif; text-transform: uppercase; }
 .sleeveCaption small { display: block; margin-top: 9px; color: #b6bcaa; font-size: 7px; }

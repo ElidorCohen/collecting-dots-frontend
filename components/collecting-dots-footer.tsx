@@ -47,7 +47,7 @@ export default function CollectingDotsFooter() {
       const originStage = sourceStage?.getBoundingClientRect(), sleeve = sourceSleeve?.getBoundingClientRect(), origin = source?.getBoundingClientRect()
       // The sleeve frame is static; its animated cover may still be arriving during refresh.
       geometry.sourceX = originStage && sleeve ? sleeve.left - originStage.left + sleeve.width * SLEEVE_DOT.x : origin && originStage ? origin.left - originStage.left + origin.width / 2 : geometry.width * .79
-      geometry.sourceY = originStage && sleeve ? sleeve.top - originStage.top + sleeve.width * SLEEVE_DOT.y : origin && originStage ? origin.top - originStage.top + origin.height / 2 : geometry.height * .52
+      geometry.sourceY = originStage && sleeve ? sleeve.top - originStage.top + sleeve.width * SLEEVE_DOT.y - SLEEVE_DOT.lift : origin && originStage ? origin.top - originStage.top + origin.height / 2 : geometry.height * .52
       geometry.sourceSize = source?.offsetWidth || 16
     }
     const media = gsap.matchMedia()

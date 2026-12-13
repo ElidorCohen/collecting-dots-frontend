@@ -51,7 +51,7 @@ export default function CollectingDotsDemos() {
       section.style.height = reduced ? "auto" : `${geometry.height + geometry.range}px`
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       const bounds = stage.getBoundingClientRect(), frame = sleeve.getBoundingClientRect()
-      geometry.targetX = frame.left - bounds.left + frame.width * SLEEVE_DOT.x; geometry.targetY = frame.top - bounds.top + frame.width * SLEEVE_DOT.y
+      geometry.targetX = frame.left - bounds.left + frame.width * SLEEVE_DOT.x; geometry.targetY = frame.top - bounds.top + frame.width * SLEEVE_DOT.y - SLEEVE_DOT.lift
       const origin = source?.getBoundingClientRect(), merch = source?.closest<HTMLElement>("[data-merch-stage]")?.getBoundingClientRect()
       geometry.sourceX = origin && merch ? origin.left - merch.left + origin.width / 2 : geometry.width * .5
       geometry.sourceY = origin && merch ? origin.top - merch.top + origin.height / 2 : geometry.height * .2
