@@ -34,10 +34,32 @@ const PHONE_FRAME_COUNT = 268
 const TOUCH_SMOOTHING = 0.09
 // Touch devices hold both scrubbed videos in memory, so a fast flick never waits on a range request.
 const TOUCH = "(pointer: coarse)"
-// The sign photo fills the first 88 of 536 encoded frames.
-const FIRST_SHOT_SHARE = 88 / 535
-// Scroll distance of the sign push-in relative to the rest of the film (it was 2; visitors found the signs slow)
-const FIRST_SHOT_SPAN = 0.5
+// The label film as it plays: four shots, each with its own share of the film's scroll, so every one can be read.
+// Source ranges are frame indexes of the 268 phone frames (the 96fps desktop cut has its cuts at the same points).
+// The bar shot (frames 107-187, small signs that repeated the words) is left out.
+const FILM_SHOTS = [
+  { from: 0, to: 25, share: .22 },    // Collecting St / Dots Ave
+  { from: 26, to: 106, share: .24 },  // the DOT sign
+  { from: 188, to: 200, share: .18 }, // Drop it like it's dot
+  { from: 201, to: 267, share: .36 }, // traffic lights and the crowd, where DOTS ARE EVERYWHERE. closes in
+] as const
+// The film's scroll distance relative to the rest of the journey (about four screens on a phone)
+const FILM_SPAN = 1.75
+// Where the cut film skips footage (between two shots that are not neighbours in the source)
+const FILM_CUTS = FILM_SHOTS.slice(1).flatMap((shot, index) => shot.from - FILM_SHOTS[index].to > 1
+  ? [(shot.from + FILM_SHOTS[index].to) / 2 / (PHONE_FRAME_COUNT - 1)] : [])
+/** Film clock (0-1) to a position in the source film (0-1), shot by shot */
+const cutFilm = (clock: number) => {
+  let start = 0
+  for (const shot of FILM_SHOTS) {
+    if (clock <= start + shot.share || shot === FILM_SHOTS[FILM_SHOTS.length - 1]) {
+      const within = Math.max(0, Math.min(1, (clock - start) / shot.share))
+      return (shot.from + (shot.to - shot.from) * within) / (PHONE_FRAME_COUNT - 1)
+    }
+    start += shot.share
+  }
+  return 1
+}
 const sections = [
   ["Releases", "releases"], ["Artists", "artists"], ["Events", "events"],
   ["Media archive", "sets"], ["Merchandise", "merchandise"], ["Drop it like it’s dot", "demo-submission"],
@@ -62,7 +84,7 @@ const AUTOPLAY: readonly (readonly [number, number])[] = [
   [JOURNEY.motion, 1.1],              // the title lets go of its coral dot
   [JOURNEY.motion + JOURNEY.motionDuration, 5.6], // OMRI gathers the dots and flicks them
   [JOURNEY.film, 1.3],                // the dots open into the film
-  [1.04, 7],                          // the label film and its three words
+  [1.04, 8.5], // about 1.6s per shot, and the closing line has its own moment                          // the label film and its three words
   [STORY_REST, 2.8],                  // the film settles into the story
 ]
 // The chapter rail: each chapter starts on the journey clock; a click lands on its target.
@@ -80,6 +102,11 @@ const KNOCKOUTS: { lines: string[]; zoom?: KnockoutZoom }[] = [
   { lines: ["DOTS"] },
   { lines: ["ARE"], zoom: { letter: "E", stem: .29 } },
   { lines: ["EVERYWHERE."], zoom: { letter: "." } },
+]
+// The label film keeps its signs clear of words: one line closes in over the crowd and dives into its full stop.
+// Lines stack on phones; the joining space keeps them one sentence on wider screens.
+const LABEL_KNOCKOUTS: typeof KNOCKOUTS = [
+  { lines: ["DOTS ARE ", "EVERYWHERE."], zoom: { letter: "." } },
 ]
 const DOT_DIAMETER = 8
 const DOT_FORMATION = [[227, 645], [288, 612], [357, 638], [394, 699], [372, 766], [306, 797], [234, 766], [197, 705], [263, 697], [326, 654], [337, 748], [300, 706]]
@@ -108,8 +135,9 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   const headerRef = useRef<HTMLElement>(null)
   const journeyLength = continueStory ? 1.52 : 1
   // Without the portrait the scroll starts where the film starts (journey 0.65, or 0.27 with reduced motion)
-  const scrollLength = journeyLength - (portraitIntro ? 0 : JOURNEY.film) + (smoothFirstShot ? (FIRST_SHOT_SPAN - 1) * 0.34 * FIRST_SHOT_SHARE : 0)
-  const reducedScrollLength = journeyLength - (portraitIntro ? 0 : 0.27) + (smoothFirstShot ? (FIRST_SHOT_SPAN - 1) * 0.73 * FIRST_SHOT_SHARE : 0)
+  const knockoutSet = smoothFirstShot ? LABEL_KNOCKOUTS : KNOCKOUTS
+  const scrollLength = journeyLength - (portraitIntro ? 0 : JOURNEY.film) + (smoothFirstShot ? (FILM_SPAN - 1) * (1 - JOURNEY.film) : 0)
+  const reducedScrollLength = journeyLength - (portraitIntro ? 0 : 0.27)
   const sectionRef = useRef<HTMLElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const portraitFrameRef = useRef<HTMLDivElement>(null)
@@ -168,7 +196,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     // WebGL droplets replace the rounded windows; without WebGL the windows remain.
     const liquid = liquidCanvas && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? createLiquidReveal(liquidCanvas) : null
     const drops = new Float32Array(MAX_DROPS * 3)
-    const knockouts = KNOCKOUTS.map(({ lines, zoom }, index) => {
+    const knockouts = knockoutSet.map(({ lines, zoom }, index) => {
       const layer = knockoutRefs.current[index]
       const svg = layer?.querySelector("svg"), word = layer?.querySelector<SVGGElement>("[data-knockout-word]")
       const text = layer?.querySelector<SVGTextElement>("[data-knockout-text]"), probe = layer?.querySelector<SVGTextElement>("[data-knockout-probe]")
@@ -226,6 +254,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     }) : null)
     const videoScrubber = createScrollVideo(film, {
       fps: smoothFirstShot ? 96 : 24,
+      cuts: smoothFirstShot ? FILM_CUTS : [],
       inMemory,
       smoothing: touchSmoothing,
       onReady: ready => { setFilmReady(ready); if (ready) setFilmError(false) },
@@ -236,6 +265,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       count: PHONE_FRAME_COUNT,
       url: frameUrl(PHONE_FRAMES),
       smoothing: touchSmoothing,
+      cuts: FILM_CUTS,
       onReady: ready => { setFramesReady(ready); if (ready) setFilmError(false) },
       onError: () => setFilmError(true),
     }) : null)
@@ -289,7 +319,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           const lines = Array.from(probe.querySelectorAll("tspan"))
           const lineWidths = stacked ? lines.map(line => line.getSubStringLength(0, line.textContent!.trimEnd().length)) : []
           if (!natural || lineWidths.some(lineWidth => !lineWidth)) return
-          const size = stacked ? Math.min(width * .8 / Math.max(...lineWidths) * 100, height * .3) : Math.min(width * .86 / natural * 100, height * .42)
+          // A sentence over two lines may run wider than a single word
+          const size = stacked ? Math.min(width * (lines.length > 1 ? .9 : .8) / Math.max(...lineWidths) * 100, height * .3) : Math.min(width * .86 / natural * 100, height * .42)
           const lineHeight = size * .88, middle = (lines.length - 1) / 2
           svg.setAttribute("viewBox", `0 0 ${width} ${height}`)
           for (const node of [probe, text]) {
@@ -538,7 +569,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         // to start all of the film's frames at once, competing with OMRI's frames on the very first scrolls
         const settled = !refreshing
         portraitScrubber.setProgress(motion, settled && portraitIntro && !reduced && progress > 0.012 && onScreen)
-        filmScrubber.setProgress(clock.film, settled && (!portraitIntro || progress > 0.2) && onScreen)
+        filmScrubber.setProgress(smoothFirstShot ? cutFilm(clock.film) : clock.film, settled && (!portraitIntro || progress > 0.2) && onScreen)
       }
       renderCurrent = render
       // A single direct-scrub owner. No play(), inertial catch-up, snapping, or second clock.
@@ -565,7 +596,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       timeline.fromTo(portrait, { opacity: 1 }, { opacity: 0, duration: reduced ? 0.04 : 0.085 }, reduced ? 0.23 : 0.565)
       timeline.fromTo(liquidCanvas ? [footage, liquidCanvas] : footage, { opacity: 0 }, { opacity: 1, duration: reduced ? 0.04 : 0.022 }, reduced ? 0.23 : JOURNEY.reveal)
       timeline.fromTo([shade, controls], { opacity: 0 }, { opacity: 1, duration: reduced ? 0.1 : 0.05 }, reduced ? 0.3 : JOURNEY.controls)
-      const beats = reduced ? [[0.36, 0.53], [0.57, 0.75], [0.79, 1.08]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
+      // The label film's one line closes in once the crowd shot has had its own moment (it starts at journey .868)
+      const beats = reduced ? [[0.36, 0.53], [0.57, 0.75], [0.79, 1.08]] : smoothFirstShot ? [[0.905, 1.04]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
       beats.forEach(([start, end], index) => {
         const knockout = knockouts[index]
         if (!reduced && knockout) {
@@ -574,8 +606,11 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           const leave = Math.min(end, 1)
           timeline.fromTo(knockout.layer, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.02 }, start - 0.005)
           timeline.fromTo(knockout.view, { scale: 1.45 }, { scale: 1, duration: 0.035, ease: "power3.out" }, start - 0.005)
+          // A long-held line drifts slowly toward the reader instead of standing still
+          const drift = smoothFirstShot ? 1.12 : 1
+          if (drift !== 1) timeline.fromTo(knockout.view, { scale: 1 }, { scale: drift, duration: leave - 0.03 - (start + 0.03), ease: "none", immediateRender: false }, start + 0.03)
           if (knockout.zoom) {
-            timeline.fromTo(knockout.view, { scale: 1 }, { scale: 34, duration: 0.03, ease: "power3.in", immediateRender: false }, leave - 0.03)
+            timeline.fromTo(knockout.view, { scale: drift }, { scale: 34, duration: 0.03, ease: "power3.in", immediateRender: false }, leave - 0.03)
             timeline.to(knockout.layer, { autoAlpha: 0, duration: 0.012, ease: "none" }, leave - 0.012)
           } else {
             timeline.fromTo(knockout.view, { scale: 1 }, { scale: .92, duration: 0.02, ease: "power2.in", immediateRender: false }, leave - 0.02)
@@ -616,20 +651,19 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         timeline.fromTo(header, { color: "#f1eee7", "--brand-invert": 0, "--header-wash": 0.38 }, { color: "#20221d", "--brand-invert": 1, "--header-wash": 0, duration: 0.14 }, 1.08)
       }
       // The scene stays paused. One scroll-owned driver seeks its time directly;
-      // the first real shot (the sign push-in) gets its own scroll distance, FIRST_SHOT_SPAN.
+      // the label film gets FILM_SPAN times its share of the scroll, so its four shots are not rushed.
       let scrollTimeline = timeline
-      const firstShotDuration = (reduced ? 0.73 : 0.34) * FIRST_SHOT_SHARE
-      const firstShotEnd = filmStart + firstShotDuration
+      const filmEnd = 1
       // Without the portrait the scroll clock begins at the film; everything before it is skipped.
-      const lead = portraitIntro ? filmStart : 0, firstShotSpan = smoothFirstShot ? FIRST_SHOT_SPAN : 1
+      const lead = portraitIntro ? filmStart : 0, filmSpan = smoothFirstShot && !reduced ? FILM_SPAN : 1
       if (smoothFirstShot || !portraitIntro) {
         scrollTimeline = gsap.timeline({ paused: true, defaults: { ease: "none" } })
         // Explicit start values, and no immediate render for the film segment: otherwise it would
         // jump the scene to the film at setup, before the portrait segment records where it starts
         if (portraitIntro) scrollTimeline.fromTo(timeline, { time: 0 }, { time: filmStart, duration: filmStart }, 0)
         scrollTimeline
-          .fromTo(timeline, { time: filmStart }, { time: firstShotEnd, duration: firstShotDuration * firstShotSpan, immediateRender: !portraitIntro }, lead)
-          .to(timeline, { time: journeyLength, duration: journeyLength - firstShotEnd })
+          .fromTo(timeline, { time: filmStart }, { time: filmEnd, duration: (filmEnd - filmStart) * filmSpan, immediateRender: !portraitIntro }, lead)
+          .to(timeline, { time: journeyLength, duration: journeyLength - filmEnd })
       }
       trigger = ScrollTrigger.create({
         trigger: section, animation: scrollTimeline, start: "top top", end: () => `+=${geometry.range}`,
@@ -648,8 +682,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         if (!trigger) return null
         const scrollTime = scrollTimeline === timeline ? time
           : time <= filmStart ? (portraitIntro ? time : 0)
-          : time <= firstShotEnd ? lead + (time - filmStart) * firstShotSpan
-          : lead + firstShotDuration * firstShotSpan + time - firstShotEnd
+          : time <= filmEnd ? lead + (time - filmStart) * filmSpan
+          : lead + (filmEnd - filmStart) * filmSpan + time - filmEnd
         return trigger.start + (trigger.end - trigger.start) * Math.min(1, scrollTime / scrollTimeline.duration())
       }
       journeyTimeRef.current = () => timeline.time()
@@ -849,7 +883,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           </div>
           <canvas className={styles.liquid} ref={liquidRef} aria-hidden="true" />
           <div className={styles.filmShade} aria-hidden="true" />
-          {KNOCKOUTS.map(({ lines }, index) => <div key={lines.join(" ")} className={styles.knockout} ref={node => { knockoutRefs.current[index] = node }} aria-hidden="true">
+          {knockoutSet.map(({ lines }, index) => <div key={lines.join(" ")} className={styles.knockout} ref={node => { knockoutRefs.current[index] = node }} aria-hidden="true">
             <svg preserveAspectRatio="none" focusable="false">
               <defs>
                 <mask id={`${knockoutId}-${index}`} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">

@@ -1,7 +1,7 @@
 /** A paused video whose only clock is its owner's scroll timeline. */
 export function createScrollVideo(
   video: HTMLVideoElement,
-  { onReady, onError, fps = 24, inMemory = () => false, smoothing = () => 0 }: {
+  { onReady, onError, fps = 24, inMemory = () => false, smoothing = () => 0, cuts = [] }: {
     onReady: (ready: boolean) => void; onError: () => void
     /** The encoded frame rate; a function when the chosen source can change. */
     fps?: number | (() => number)
@@ -12,6 +12,8 @@ export function createScrollVideo(
      * A short ease turns uneven touch scroll steps into steady motion, at the price of a slight lag.
      */
     smoothing?: () => number
+    /** Progress points (0-1) where the film jumps past footage it leaves out: the smoothing never glides across one. */
+    cuts?: readonly number[]
   },
 ) {
   let fraction = 0
@@ -33,7 +35,8 @@ export function createScrollVideo(
     const lag = smoothing(), elapsed = lastTick ? Math.min(100, now - lastTick) : 16
     lastTick = now
     // Frame-rate independent ease: the same feel on 60Hz and 120Hz screens
-    shown = lag > 0 ? shown + (fraction - shown) * (1 - Math.exp(-elapsed / (lag * 1000))) : fraction
+    const across = cuts.some(cut => (shown - cut) * (fraction - cut) < 0)
+    shown = lag > 0 && !across ? shown + (fraction - shown) * (1 - Math.exp(-elapsed / (lag * 1000))) : fraction
     const fps = rate(), step = 1 / fps
     const end = Math.max(0, video.duration - step)
     // Still easing: keep ticking even while a seek is busy, so the ease never stalls

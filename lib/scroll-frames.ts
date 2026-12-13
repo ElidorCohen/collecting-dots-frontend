@@ -7,7 +7,7 @@
  */
 export function createScrollFrames(
   canvas: HTMLCanvasElement,
-  { count, url, onReady, onError, smoothing = () => 0, opening = 0, onOpening }: {
+  { count, url, onReady, onError, smoothing = () => 0, opening = 0, onOpening, cuts = [] }: {
     count: number
     /** Frames at the very start loaded in full right after the first pass: the first scroll lands there, usually
      *  before the later passes are in, and a coarse opening holds one picture and then jumps. */
@@ -19,6 +19,8 @@ export function createScrollFrames(
     onReady: (ready: boolean) => void; onError: () => void
     /** Seconds the picture takes to close most of the gap to the scroll position (0 = follow exactly). */
     smoothing?: () => number
+    /** Progress points (0-1) where the film jumps past frames it leaves out: the smoothing never glides across one. */
+    cuts?: readonly number[]
   },
 ) {
   const images: (HTMLImageElement | null)[] = new Array(count).fill(null)
@@ -91,7 +93,8 @@ export function createScrollFrames(
     const lag = smoothing(), elapsed = lastTick ? Math.min(100, now - lastTick) : 16
     lastTick = now
     // Frame-rate independent ease: the same feel on 60Hz and 120Hz screens
-    shown = lag > 0 ? shown + (fraction - shown) * (1 - Math.exp(-elapsed / (lag * 1000))) : fraction
+    const across = cuts.some(cut => (shown - cut) * (fraction - cut) < 0)
+    shown = lag > 0 && !across ? shown + (fraction - shown) * (1 - Math.exp(-elapsed / (lag * 1000))) : fraction
     // Settles to within a blending step, so the last fade lands without a visible jump
     const settling = Math.abs(fraction - shown) * (count - 1) > 1 / BLEND_STEPS
     if (!settling) shown = fraction
