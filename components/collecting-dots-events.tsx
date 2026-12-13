@@ -199,6 +199,33 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
     }
   }, { scope: sectionRef, dependencies: [featured], revertOnUpdate: true })
 
+  // A link straight to #events: the browser jumps there before Releases and Artists have their final lengths and
+  // before Events pulls itself up over Artists, so it lands inside Artists. Land again once that layout is ready
+  // (as Archive does for #sets); never pull someone back after they have started navigating the page themselves.
+  useEffect(() => {
+    if (window.location.hash !== "#events") return
+    let cancelled = false, completed = false, fontsReady = false, first = 0, second = 0
+    const layout = ["releases", "artists", "events"].map(id => document.getElementById(id)).filter((node): node is HTMLElement => Boolean(node))
+    const cancel = () => { cancelled = true; observer.disconnect(); cancelAnimationFrame(first); cancelAnimationFrame(second) }
+    const settle = () => {
+      if (cancelled || completed || !fontsReady || layout.some(node => node.getAttribute("aria-busy") === "true")) return
+      cancelAnimationFrame(first); cancelAnimationFrame(second)
+      first = requestAnimationFrame(() => { second = requestAnimationFrame(() => {
+        const section = sectionRef.current
+        if (cancelled || completed || !section || window.location.hash !== "#events") return
+        completed = true; observer.disconnect(); ScrollTrigger.refresh()
+        const margin = parseFloat(getComputedStyle(section).scrollMarginTop) || 0
+        window.scrollTo({ top: window.scrollY + section.getBoundingClientRect().top - margin, behavior: "instant" })
+      }) })
+    }
+    const observer = new MutationObserver(settle)
+    layout.forEach(node => observer.observe(node, { attributes: true, attributeFilter: ["aria-busy"] }))
+    const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const
+    inputs.forEach(type => window.addEventListener(type, cancel, { once: true, passive: true }))
+    void document.fonts.ready.then(() => { fontsReady = true; settle() })
+    return () => { cancel(); inputs.forEach(type => window.removeEventListener(type, cancel)) }
+  }, [])
+
   function showProgramme(event?: LabelEvent) { setDetailId(event?.id || null); setProgrammeOpen(true) }
   function destinations(event: LabelEvent) {
     return <div className={styles.eventLinks}>{event.url && <a href={event.url} target="_blank" rel="noopener noreferrer">Event website<ArrowUpRight size={17} /></a>}{event.instagram && <a href={event.instagram} target="_blank" rel="noopener noreferrer">Instagram post<ArrowUpRight size={17} /></a>}</div>
