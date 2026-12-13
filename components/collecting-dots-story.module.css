@@ -48,3 +48,43 @@
 @media (prefers-reduced-motion: reduce) {
   .line { overflow: visible; }
 }
+
+@media (max-width: 699px) {
+  .story {
+    /* Split the space below the copy between the two photos, leaving
+       separate caption rows and room above the player. */
+    --photo-space: calc(57svh - var(--dock-space) - 102px);
+    --portrait-height: min(45vw, var(--photo-space) * .57);
+  }
+  .geometry { top: 39%; height: 61%; }
+  .body { color: #41443c; font-size: clamp(11px, 3vw, 14px); }
+  .curator { top: 43%; left: 63%; width: 30%; }
+  .lightbox { top: calc(43% + var(--portrait-height) + 56px); left: 57%; width: 31%; }
+  .curator .imageWindow, .lightbox .imageWindow { width: 100%; max-height: none; }
+  .curator .imageWindow { height: var(--portrait-height); }
+  .curator img { object-position: 50% 32%; }
+  .lightbox .imageWindow { height: min(30vw, var(--photo-space) * .43); }
+  .curator figcaption, .lightbox figcaption {
+    margin-right: -10px;
+    padding-top: 11px;
+    font-size: 11px;
+    line-height: 1.32;
+  }
+  .curator figcaption > span:last-child, .lightbox figcaption, .filmCaption { color: #474a41; }
+  .curator figcaption > span:first-child { letter-spacing: .05em; }
+  .filmCaption { width: calc(60% - 64px); font-size: 11px; text-wrap: balance; }
+  :global(html[data-svh-740]) .manifesto { top: 27%; }
+  :global(html[data-svh-740]) .body { font-size: 11px; line-height: 1.38; }
+  :global(html[data-svh-680]) .title { font-size: min(8.4vw, 5svh); }
+  :global(html[data-svh-680]) .manifesto { top: 27.5%; }
+  :global(html[data-svh-680]) .body { line-height: 1.3; }
+}
+
+@media (max-width: 359px) {
+  .manifesto { left: 18px; right: 18px; }
+  .body, :global(html[data-svh-740]) .body { font-size: 10.5px; }
+  .curator figcaption, .lightbox figcaption, .filmCaption, .next { font-size: 10px; }
+  .curator figcaption { margin-right: -18px; }
+  .lightbox { left: 60%; }
+  .next { gap: 10px; }
+}

@@ -27,6 +27,7 @@ export default function StoryGeometry({ className }: { className?: string }) {
     if (!canvas || !story || !context) return
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     const fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches
+    const phone = window.matchMedia("(max-width: 699px)")
     const frames = () => Array.from(story.querySelectorAll<HTMLElement>("[data-story-curator], [data-story-lightbox]"))
     const pointer = { x: -9999, y: -9999, sx: -9999, sy: -9999, active: 0, target: 0 }
     let width = 1, height = 1, ratio = 1, frame = 0, spin = 0, lastTime = 0, build = 1, order = 0, drawnProgress: string | undefined, dirty = true
@@ -50,8 +51,8 @@ export default function StoryGeometry({ className }: { className?: string }) {
       })
     }
     const resize = () => {
-      // Hairlines stay crisp at 1.5x; phones skip the extra pixels of their denser screens.
-      ratio = Math.min(window.devicePixelRatio || 1, fine ? 2 : 1.5)
+      // The mobile canvas only covers the photos, leaving room for native-density strokes.
+      ratio = Math.min(window.devicePixelRatio || 1, phone.matches ? 3 : fine ? 2 : 1.5)
       width = canvas.clientWidth; height = canvas.clientHeight
       canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio)
       redraw()
@@ -85,7 +86,7 @@ export default function StoryGeometry({ className }: { className?: string }) {
       }
       if (closed && share >= 1) context.closePath()
       context.setLineDash(dash)
-      context.strokeStyle = `rgba(${color}, ${alpha})`
+      context.strokeStyle = `rgba(${color}, ${phone.matches ? Math.min(1, alpha * 1.36) : alpha})`
       context.stroke()
     }
     const rectangle = (x: number, y: number, w: number, h: number, transform = (p: Point) => p) => {
@@ -119,7 +120,8 @@ export default function StoryGeometry({ className }: { className?: string }) {
       if (build <= 0) return
       const boxes = measure()
       if (!boxes.length) return
-      context.lineWidth = 1
+      const mobile = phone.matches
+      context.lineWidth = mobile ? .85 : 1
       context.lineCap = "round"
       const dots: { point: Point; size: number; accent?: boolean }[] = []
       const tilt = pointer.active * (pointer.sx - boxes[0].cx) / Math.max(width, 1) * .12
@@ -128,7 +130,8 @@ export default function StoryGeometry({ className }: { className?: string }) {
       const filmBounds = film?.getBoundingClientRect(), origin = canvas.getBoundingClientRect()
       if (filmBounds && filmBounds.width < width * .7) {
         const fx = filmBounds.right - origin.left, fy = filmBounds.top - origin.top, target = boxes[0]
-        stroke(rectangle(filmBounds.left - origin.left - 10, fy - 10, filmBounds.width + 20, filmBounds.height + 20), .12)
+        const inset = mobile ? 6 : 10
+        stroke(rectangle(filmBounds.left - origin.left - inset, fy - inset, filmBounds.width + inset * 2, filmBounds.height + inset * 2), .12, mobile)
         if (target.x > fx + 12) {
           stroke(line([fx, fy], [target.x, fy]), .3, false, INK, [3, 5])
           stroke(line([fx, fy - 6], [fx, fy + 6]), .4)
@@ -137,12 +140,13 @@ export default function StoryGeometry({ className }: { className?: string }) {
         }
       }
 
+      const layers = mobile ? [1, 2.8] : [1, 2.2, 3.8, 5.8]
       boxes.forEach((box, boxIndex) => {
         const unit = Math.max(6, box.w * .055)
         const center: Point = [box.cx, box.cy]
         const turn = rotateAround(center, tilt * (boxIndex ? -1.4 : 1))
         // Nested frames that open up like ripples around the photograph.
-        ;[1, 2.2, 3.8, 5.8].forEach((step, index) => {
+        layers.forEach((step, index) => {
           const pad = unit * step
           stroke(rectangle(box.x - pad, box.y - pad, box.w + pad * 2, box.h + pad * 2, index > 1 ? turn : undefined), .2 - index * .04)
         })
@@ -151,11 +155,12 @@ export default function StoryGeometry({ className }: { className?: string }) {
         stroke(circle(box.cx, box.cy, radius), .16, true)
         stroke(circle(box.cx, box.cy, radius + unit * 2.6), .12, true, INK, [2, 7])
         context.lineDashOffset = 0
-        const arcStart = -Math.PI * .62 + spin + tilt * 4
-        stroke(circle(box.cx, box.cy, radius + unit * 1.3, arcStart, arcStart + Math.PI * .55), .55, false, boxIndex ? INK : CORAL)
+        const arcStart = mobile && !boxIndex ? Math.PI * .81 : -Math.PI * .62 + spin + tilt * 4
+        stroke(circle(box.cx, box.cy, radius + unit * 1.3, arcStart, arcStart + Math.PI * .55), mobile ? .83 : .55, false, boxIndex ? INK : CORAL)
         // Corner rays project the frame's diagonals out to the orbit.
         const corners: Point[] = [[box.x, box.y], [box.x + box.w, box.y], [box.x + box.w, box.y + box.h], [box.x, box.y + box.h]]
         corners.forEach(([x, y]) => {
+          if (mobile && y > box.cy) return
           const dx = x - box.cx, dy = y - box.cy, length = Math.hypot(dx, dy)
           const end: Point = [box.cx + dx / length * (radius + unit * 4.4), box.cy + dy / length * (radius + unit * 4.4)]
           stroke(line([x, y], end), .14)
@@ -167,13 +172,14 @@ export default function StoryGeometry({ className }: { className?: string }) {
           const left = box.x - unit * 7, top = box.y - unit * 7
           stroke(line([left, box.y], [width, box.y]), .07)
           stroke(line([left, box.y + box.h], [width, box.y + box.h]), .07)
-          stroke(line([box.x, top], [box.x, height]), .07)
-          stroke(line([box.x + box.w, top], [box.x + box.w, height]), .07)
+          const bottom = mobile ? box.y + box.h : height
+          stroke(line([box.x, top], [box.x, bottom]), .07)
+          stroke(line([box.x + box.w, top], [box.x + box.w, bottom]), .07)
           for (let x = box.x + box.w; x < width; x += unit * .8) {
             const major = Math.round((x - box.x - box.w) / (unit * .8)) % 5 === 0
             stroke(line([x, box.y - (major ? 7 : 3)], [x, box.y]), major ? .3 : .16)
           }
-          for (let y = box.y + box.h; y < height; y += unit * .8) {
+          for (let y = box.y + box.h; y < bottom; y += unit * .8) {
             const major = Math.round((y - box.y - box.h) / (unit * .8)) % 5 === 0
             stroke(line([box.x - (major ? 7 : 3), y], [box.x, y]), major ? .3 : .16)
           }
@@ -187,7 +193,7 @@ export default function StoryGeometry({ className }: { className?: string }) {
       // A bridge joins the two frames: the connection the section talks about.
       if (boxes[1]) {
         const [a, b] = boxes
-        stroke(line([a.x + a.w, a.y + a.h], [b.x, b.y]), .22, false, INK, [3, 5])
+        if (!mobile) stroke(line([a.x + a.w, a.y + a.h], [b.x, b.y]), .22, false, INK, [3, 5])
         dots.push({ point: [b.x, b.y], size: 3, accent: true })
       }
 
@@ -210,9 +216,22 @@ export default function StoryGeometry({ className }: { className?: string }) {
       if (appear > 0) dots.forEach(({ point, size, accent }) => {
         const [x, y] = warp(point)
         const near = pointer.active * Math.exp(-((x - cursor[0]) ** 2 + (y - cursor[1]) ** 2) / (2 * 90 * 90))
-        context.fillStyle = `rgba(${accent || near > .4 ? CORAL : INK}, ${(.45 + near * .5) * appear})`
+        const opacity = mobile && accent ? 1 : .45 + near * .5
+        context.fillStyle = `rgba(${accent || near > .4 ? CORAL : INK}, ${opacity * appear})`
         context.beginPath(); context.arc(x, y, size * (1 + near * 1.4) * (.4 + .6 * appear), 0, Math.PI * 2); context.fill()
       })
+
+      if (mobile) {
+        // Reserve blank paper for the type, including while the lower photo rises.
+        const [portrait, label] = boxes
+        context.clearRect(portrait.x - 12, portrait.y + portrait.h + 4, width, 41)
+        if (label) context.clearRect(0, label.y + label.h + 5, width, height)
+        const copy = story.querySelector("[data-story-copy]")?.getBoundingClientRect()
+        if (copy) context.clearRect(0, 0, width, Math.max(0, copy.bottom - origin.top + 6))
+        const caption = story.querySelector("[data-story-film-caption]")?.getBoundingClientRect()
+        if (caption) context.clearRect(0, caption.top - origin.top - 3, caption.right - origin.left + 6, height)
+        return
+      }
 
       if (pointer.active > .01) {
         const [x, y] = cursor
@@ -248,7 +267,7 @@ export default function StoryGeometry({ className }: { className?: string }) {
 
     const visible = () => story.style.visibility === "visible" && Number(story.style.opacity || 0) > .05
     const move = (event: PointerEvent) => {
-      if (reduced || !fine || event.pointerType !== "mouse" || !visible()) return
+      if (phone.matches || reduced || !fine || event.pointerType !== "mouse" || !visible()) return
       const origin = canvas.getBoundingClientRect()
       const x = event.clientX - origin.left, y = event.clientY - origin.top
       const near = measure().some(box => x > box.x - 160 && x < box.x + box.w + 160 && y > box.y - 160 && y < box.y + box.h + 160)
