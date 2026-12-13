@@ -52,7 +52,6 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
   // After the featured records the rail ends on a card that opens the whole catalogue
   const withCard = selected.length > 0 && releases.length > 0
   const stops = selected.length + (withCard ? 1 : 0)
-  const crate = releases.filter(release => !selected.includes(release)).slice(0, 9)
   const search = query.trim().toLocaleLowerCase()
   const catalogue = releases.filter(release => `${release.title} ${release.artist} ${release.albumTitle}`.toLocaleLowerCase().includes(search))
 
@@ -360,7 +359,6 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
           <div ref={viewportRef} className={styles.viewport}>
             <div ref={trackRef} className={styles.track}>{selected.map((release, index) => record(release, index, true))}{withCard && <article className={styles.record} data-release-card onFocus={event => { if (event.target.matches(":focus-visible")) revealFocus.current(selected.length) }}>
               <button className={styles.crateCard} onClick={openCatalogue} aria-label={`View all ${releases.length} releases`}>
-                <span className={styles.crateMosaic} aria-hidden="true">{crate.map(release => <img key={release.id} src={release.artwork} alt="" loading="lazy" decoding="async" />)}</span>
                 <span className={styles.crateText}>
                   <span className={styles.crateKicker}>Collecting Dots Records</span>
                   <span className={styles.crateTitle}>View all<br />releases<i>.</i></span>

@@ -17,11 +17,8 @@
 .artwork:focus-visible .artworkLink { opacity: 1; transform: none; }
 @media (hover: hover) and (pointer: fine) {
 .artwork:hover .artworkLink { opacity: 1; transform: none; } }
-/* The last stop: a white card the size of a cover that opens the whole catalogue, with more covers
-   from the catalogue faded underneath, like a crate waiting to be flipped through. */
+/* The last stop: a solid white card the size of a cover that opens the whole catalogue. */
 .crateCard { position: relative; display: block; aspect-ratio: 1; width: 100%; padding: 0; border: 0; overflow: clip; container-type: size; text-align: left; color: var(--ink); background: #fff; cursor: pointer; }
-.crateMosaic { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); opacity: .09; filter: grayscale(1) blur(1.5px); mix-blend-mode: multiply; transition: opacity .5s; }
-.crateMosaic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .crateText { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(18px, 7%, 32px); }
 .crateKicker { font: 11px/1.3 var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .03em; }
 .crateKicker::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 10px; border-radius: 50%; background: var(--orange); vertical-align: 1px; }
@@ -29,7 +26,6 @@
 .crateTitle i { display: inline-block; width: .14em; height: .14em; margin-left: .02em; border-radius: 50%; background: var(--orange); color: transparent; overflow: hidden; vertical-align: .005em; }
 .crateArrow { align-self: end; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: #fff; transition: background .25s, transform .25s; }
 @media (hover: hover) and (pointer: fine) {
-.crateCard:hover .crateMosaic { opacity: .2; filter: grayscale(1); }
 .crateCard:hover .crateArrow { background: var(--orange); transform: translate(3px, -3px); } }
 .recordHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 16px; }
 .recordHeading h3 { margin: 0; min-height: 2.16em; font-size: clamp(16px, 1.2vw, 19px); line-height: 1.08; font-weight: 500; letter-spacing: -.03em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
