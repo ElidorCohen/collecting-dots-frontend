@@ -512,7 +512,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         }
         if (source) liquid?.render(drops, progress * 6, source)
         else liquid?.clear()
-        stage.dataset.seedReady = String(!reduced)
+        if (stage.dataset.seedReady !== String(!reduced)) stage.dataset.seedReady = String(!reduced)
         if (path !== lastPath) { revealRef.current?.setAttribute("d", path); lastPath = path }
         const onScreen = trigger ? window.scrollY < trigger.end + height : progress < 1
         // Loading follows where the page really is: a refresh briefly renders the timeline at its end, which used

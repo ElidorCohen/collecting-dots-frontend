@@ -52,21 +52,37 @@ export function createScrollFrames(
     return -1
   }
 
-  const draw = (index: number) => {
-    const image = images[index]
-    if (!context || !image) return
-    // Backing store at the shown size, up to twice the CSS pixels (the frames are 608x1080 anyway)
-    const ratio = Math.min(window.devicePixelRatio || 1, 2)
-    const width = Math.max(1, Math.round(canvas.clientWidth * ratio)), height = Math.max(1, Math.round(canvas.clientHeight * ratio))
-    if (index === drawn && width === drawnWidth && height === drawnHeight) return
-    if (canvas.width !== width) canvas.width = width
-    if (canvas.height !== height) canvas.height = height
+  // Blending steps per frame: finer than any scroll step, coarse enough to skip redraws that would look the same
+  const BLEND_STEPS = 24
+  const paint = (image: HTMLImageElement, width: number, height: number, alpha: number) => {
     // object-fit: cover, centred, like the video it replaces
     const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight)
     const sw = width / scale, sh = height / scale
+    context!.globalAlpha = alpha
+    context!.drawImage(image, (image.naturalWidth - sw) / 2, (image.naturalHeight - sh) / 2, sw, sh, 0, 0, width, height)
+  }
+  /** Draws the film at a fractional frame position: between two loaded frames, the next one fades in over the
+   *  first, so a slow scroll moves the picture on every screen frame instead of stepping a few times a second. */
+  const draw = (position: number) => {
+    if (!context) return
+    const below = Math.floor(position), above = Math.min(count - 1, below + 1)
+    let base = images[below] ? below : -1, blend = 0
+    if (base >= 0 && above !== below && images[above]) blend = Math.round((position - below) * BLEND_STEPS) / BLEND_STEPS
+    if (base < 0) base = nearest(Math.round(position))
+    if (base < 0) return
+    if (blend >= 1) { base = above; blend = 0 }
+    const key = base + blend
+    // Backing store at the shown size, up to twice the CSS pixels
+    const ratio = Math.min(window.devicePixelRatio || 1, 2)
+    const width = Math.max(1, Math.round(canvas.clientWidth * ratio)), height = Math.max(1, Math.round(canvas.clientHeight * ratio))
+    if (key === drawn && width === drawnWidth && height === drawnHeight) return
+    if (canvas.width !== width) canvas.width = width
+    if (canvas.height !== height) canvas.height = height
     context.imageSmoothingQuality = "high"
-    context.drawImage(image, (image.naturalWidth - sw) / 2, (image.naturalHeight - sh) / 2, sw, sh, 0, 0, width, height)
-    drawn = index; drawnWidth = width; drawnHeight = height
+    paint(images[base]!, width, height, 1)
+    if (blend > 0) paint(images[above]!, width, height, blend)
+    context.globalAlpha = 1
+    drawn = key; drawnWidth = width; drawnHeight = height
   }
 
   const tick = (now: number) => {
@@ -76,10 +92,10 @@ export function createScrollFrames(
     lastTick = now
     // Frame-rate independent ease: the same feel on 60Hz and 120Hz screens
     shown = lag > 0 ? shown + (fraction - shown) * (1 - Math.exp(-elapsed / (lag * 1000))) : fraction
-    const settling = Math.abs(fraction - shown) * (count - 1) > 0.25
+    // Settles to within a blending step, so the last fade lands without a visible jump
+    const settling = Math.abs(fraction - shown) * (count - 1) > 1 / BLEND_STEPS
     if (!settling) shown = fraction
-    const index = nearest(Math.round(shown * (count - 1)))
-    if (index >= 0) draw(index)
+    draw(shown * (count - 1))
     if (settling) frame = window.requestAnimationFrame(tick)
     else lastTick = 0
   }
