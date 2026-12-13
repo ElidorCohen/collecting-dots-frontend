@@ -43,12 +43,12 @@ const FILM_SHOTS = [
   { from: 188, to: 200, share: .18 }, // Drop it like it's dot
   { from: 201, to: 267, share: .36 }, // traffic lights and the crowd, where DOTS ARE EVERYWHERE. closes in
 ] as const
-// The three-word version: Drop it like it's dot carries ARE, so it gets more room
+// The three-word version: Drop it like it's dot carries ARE, so it gets more room (as long as DOTS has, Omri's note)
 const WORD_FILM_SHOTS = [
   { from: 0, to: 25, share: .22 },    // ends at journey .727, under DOTS on black
   { from: 26, to: 106, share: .27 },  // the DOT sign, clean once DOTS lifts; ends at .8215
-  { from: 188, to: 200, share: .2 },  // ends at .8915
-  { from: 201, to: 267, share: .31 },
+  { from: 188, to: 200, share: .26 }, // ends at .9125
+  { from: 201, to: 267, share: .25 },
 ] as const
 // The film's scroll distance relative to the rest of the journey (about four screens on a phone)
 const FILM_SPAN = 1.75
@@ -616,7 +616,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       const beats = reduced ? [[0.36, 0.53], [0.57, 0.75], [0.79, 1.08]] : // Three separate words run through the film: DOTS over the DOT sign, ARE over Drop it, EVERYWHERE. over the crowd,
       // DOTS comes in on black as the street signs end and lifts off to reveal the DOT sign (Omri's order:
       // OMRI, the signs, DOTS, the sign); ARE over Drop it, EVERYWHERE. over the crowd
-      smoothFirstShot && splitWords ? [[0.7, 0.775], [0.826, 0.885], [0.9, 1.04]] : smoothFirstShot ? [[0.905, 1.04]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
+      smoothFirstShot && splitWords ? [[0.7, 0.775], [0.826, 0.907], [0.922, 1.04]] : smoothFirstShot ? [[0.905, 1.04]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
       beats.forEach(([start, end], index) => {
         const knockout = knockouts[index]
         if (!reduced && knockout) {
