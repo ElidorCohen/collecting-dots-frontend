@@ -60,6 +60,10 @@ export default function CollectingDotsMerchandise() {
   }
   // A tap on the photo shows the piece's next angle (the click after a swipe is ignored)
   const swiped = useRef(false)
+  function choose(index: number) {
+    if (index === selected) return
+    setDirection(index > selected ? 1 : -1); setSelected(index); setView(0)
+  }
   function showAngle(index: number) {
     if (index === view) return
     setDirection(index > view ? 1 : -1); setView(index)
@@ -208,10 +212,11 @@ export default function CollectingDotsMerchandise() {
             sizes={PHOTO_SIZES}
             width={image.width} height={image.height} alt={`${product.shortName} — ${image.label}`}
             loading="lazy" decoding="async" draggable={false} />
-          {product.images.length > 1 && (
-            <div className={styles.angles} aria-label={`Photos of ${product.shortName}`}>
-              {product.images.map((photo, index) => <button key={photo.src} aria-label={`${photo.label} (${index + 1} of ${product.images.length})`}
-                aria-pressed={view === index} onClick={() => showAngle(index)} />)}
+          {/* One dot per piece: the same steps a swipe or the arrows take */}
+          {multiple && (
+            <div className={styles.angles} aria-label="Choose a piece">
+              {products.map((item, index) => <button key={item.id} aria-label={`${item.shortName} (${index + 1} of ${products.length})`}
+                aria-pressed={selected === index} onClick={event => { event.stopPropagation(); choose(index) }} />)}
             </div>
           )}
         </div>

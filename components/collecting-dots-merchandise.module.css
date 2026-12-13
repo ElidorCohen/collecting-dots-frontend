@@ -105,7 +105,7 @@
 }
 .stage[data-merch-ready="true"] :is(button, a, .photo) { pointer-events: auto; }
 .stage :focus-visible { outline: 2px solid #c9422c; outline-offset: 3px; }
-/* One dot per photograph of the piece, in the gap under the photo; the one shown is filled */
+/* One dot per piece, in the gap under the photo; the one shown is filled */
 .photo[data-angles] { cursor: pointer; }
 .angles {
   position: absolute;
@@ -133,6 +133,7 @@
   opacity: .22;
   transition: opacity .2s, transform .2s;
 }
+.stage .angles:has(button:nth-child(11)) button { width: 13px; }
 .angles button[aria-pressed="true"]::before { opacity: 1; transform: scale(1.25); }
 
 .details {
