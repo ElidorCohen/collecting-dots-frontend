@@ -350,7 +350,8 @@ export default function CollectingDotsArtists() {
       // browser scrolls it up over one screen height (the intro) before its stage pins. Nothing chases the finger.
       geometry.intro = geometry.height
       geometry.range = geometry.intro + geometry.fullTravel * ARTIST_SCROLL_RATIO + geometry.height * .2
-      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range - geometry.intro}px`
+      // Plus the hold Events asks for: the stage stays pinned while the Events doors close over it
+      section.style.height = reduced ? "auto" : `calc(${geometry.height + geometry.range - geometry.intro}px + var(--next-hold, 0px))`
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       const release = source?.closest<HTMLElement>("[data-release-stage]")
       const masthead = source?.closest<HTMLElement>("[data-release-heading]")

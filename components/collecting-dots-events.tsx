@@ -6,6 +6,7 @@ import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { dotFlight } from "@/lib/dot-flight"
 import { sectionScrub } from "@/lib/scroll-feel"
+import { overlapPrevious, releasePrevious } from "@/lib/section-overlap"
 import { ArrowLeft, ArrowUpRight, X } from "lucide-react"
 import { buildApiUrl } from "@/lib/api"
 import { EVENT_BACKDROPS, MOCK_EVENTS, featuredEvents, mapLabelEvents, partitionEvents, type LabelEvent } from "@/lib/events"
@@ -85,16 +86,23 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
     const tickets = Array.from(stage.querySelectorAll<HTMLElement>("[data-event-ticket]"))
     const cities = Array.from(stage.querySelectorAll<HTMLElement>("[data-event-city]"))
     const photos = Array.from(stage.querySelectorAll<HTMLElement>("[data-event-photo]"))
+    const artists = source?.closest<HTMLElement>("section")
     const geometry = { width: 1, height: 1, top: 0, intro: 1, above: 1, step: 1, range: 1, sourceX: 0, sourceY: 0, sourceSize: 10, targetX: 0, targetY: 0, targetSize: 10, headerHeight: 80 }
+    // The dot flies while the doors close: over the intro, from the moment the Events stage pins
+    const flightGeometry = { ...geometry }
     let disposed = false, refreshFrame = 0, reduced = false, lastActive = -1
     const measure = () => {
       geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
-      // Events arrives with the page itself: it follows Artists in the normal flow, and its entrance runs while the
-      // browser scrolls it up over the Artists stage (the intro); then its stage pins. Nothing chases the finger.
-      geometry.above = source?.closest("section")?.querySelector<HTMLElement>("[data-artist-stage]")?.offsetHeight || geometry.height
-      geometry.intro = geometry.above; geometry.step = geometry.height * .72
+      // Events plays its entrance over a still Artists stage (lib/section-overlap): the two photographs close
+      // in from the sides like doors, then the ticket rises onto the settled picture. Both stages are CSS
+      // sticky, so the browser holds them still under the finger; only the doors and the ticket are animated.
+      geometry.above = artists?.querySelector<HTMLElement>("[data-artist-stage]")?.offsetHeight || geometry.height
+      geometry.intro = geometry.height * .78; geometry.step = geometry.height * .72
       geometry.range = geometry.intro + Math.max(0, tickets.length - 1) * geometry.step + geometry.height * .16
-      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range - geometry.intro}px`
+      // Plus the hold Archive asks for, so this stage stays pinned while Archive opens over it
+      section.style.height = reduced ? "auto" : `calc(${geometry.height + geometry.range}px + var(--next-hold, 0px))`
+      if (reduced) releasePrevious(section, artists)
+      else overlapPrevious(section, artists, geometry.above, geometry.intro)
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       geometry.headerHeight = header?.offsetHeight || 80
       const origin = source?.getBoundingClientRect(), sourceStage = source?.closest("section")?.querySelector("[data-artist-stage]")?.getBoundingClientRect()
@@ -106,6 +114,7 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       geometry.targetX = target.left - bounds.left + target.width / 2
       geometry.targetY = target.top - bounds.top + target.height / 2 - (Number(gsap.getProperty(heading, "y")) || 0)
       geometry.targetSize = target.width
+      Object.assign(flightGeometry, geometry, { top: geometry.top + geometry.intro, above: geometry.intro })
     }
     const media = gsap.matchMedia()
     media.add({ reduced: "(prefers-reduced-motion: reduce)", standard: "(prefers-reduced-motion: no-preference)" }, context => {
@@ -124,17 +133,25 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       const clock = { progress: 0 }
       gsap.set([left, right, dark, heading, footer, ...tickets, ...cities], { opacity: 0 })
       gsap.set(stage, { "--events-entry": 0 })
-      // The page itself brings the photographs in now; they no longer slide together from the sides
-      gsap.set([left, right], { x: 0, y: 0, rotation: 0, opacity: 1 }); gsap.set(dark, { opacity: 1 })
+      const leftX = gsap.quickSetter(left, "x", "px"), rightX = gsap.quickSetter(right, "x", "px")
+      const leftY = gsap.quickSetter(left, "y", "px"), rightY = gsap.quickSetter(right, "y", "px")
+      const leftRotation = gsap.quickSetter(left, "rotation", "deg"), rightRotation = gsap.quickSetter(right, "rotation", "deg")
+      const leftOpacity = gsap.quickSetter(left, "opacity"), rightOpacity = gsap.quickSetter(right, "opacity"), darkOpacity = gsap.quickSetter(dark, "opacity")
       const headingOpacity = gsap.quickSetter(heading, "opacity"), headingY = gsap.quickSetter(heading, "y", "px"), footerOpacity = gsap.quickSetter(footer, "opacity")
       const photoOpacity = photos.map(photo => gsap.quickSetter(photo, "opacity"))
       const ticketSetters = tickets.map(ticket => ({ y: gsap.quickSetter(ticket, "y", "px"), scaleX: gsap.quickSetter(ticket, "scaleX"), scaleY: gsap.quickSetter(ticket, "scaleY"), rotate: gsap.quickSetter(ticket, "rotation", "deg"), opacity: gsap.quickSetter(ticket, "opacity") }))
       const citySetters = cities.map(city => ({ y: gsap.quickSetter(city, "y", "px"), opacity: gsap.quickSetter(city, "opacity") }))
-      const flight = dotFlight(geometry, [.88, .28, .58, .67], connector, source, period, "eventDeparted")
+      const flight = dotFlight(flightGeometry, [.88, .28, .58, .67], connector, source, period, "eventDeparted")
       context.add(() => flight.dispose)
       const render = () => {
         const distance = clock.progress * geometry.range, intro = clamp(distance / geometry.intro)
         const position = Math.min(Math.max(0, tickets.length - 1), Math.max(0, (distance - geometry.intro) / geometry.step))
+        // The doors: each half of the photograph slides in tilted from its side and settles as they meet
+        const remaining = (1 - clamp(intro / .92)) ** 1.35
+        leftX(-geometry.width * .56 * remaining); rightX(geometry.width * .56 * remaining)
+        leftY(-geometry.height * .08 * remaining); rightY(geometry.height * .08 * remaining)
+        leftRotation(-4 * remaining); rightRotation(4 * remaining)
+        leftOpacity(clamp(intro / .15)); rightOpacity(clamp(intro / .15)); darkOpacity(clamp(intro / .55))
         headingOpacity(clamp((intro - .38) / .5)); headingY(24 * (1 - clamp((intro - .38) / .5)))
         footerOpacity(clamp((intro - .65) / .35))
         photos.forEach((photo, i) => photoOpacity[i](Math.max(0, 1 - Math.abs(position - Number(photo.dataset.eventPhoto)))))
@@ -153,14 +170,14 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
         if (header) header.dataset.eventBridge = String(intro > 0 && intro < 1)
       }
       const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
-      const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(),
+      const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(),
         onRefreshInit: measure, onRefresh: () => { flight.refresh(); render() }, onUpdate: flight.update,
       })
-      ScrollTrigger.create({ trigger: section, start: () => geometry.top - geometry.intro * .1, end: () => `bottom top+=${geometry.headerHeight / 2}`,
+      ScrollTrigger.create({ trigger: section, start: () => geometry.top + geometry.intro * .9, end: () => `bottom top+=${geometry.headerHeight / 2}`,
         onToggle: self => { if (header) header.dataset.eventTone = self.isActive ? "dark" : "" },
         onRefresh: self => { if (header) header.dataset.eventTone = self.isActive ? "dark" : "" },
       })
-      moveTo.current = index => window.scrollTo({ top: geometry.top + Math.max(0, Math.min(tickets.length - 1, index)) * geometry.step, behavior: "instant" })
+      moveTo.current = index => window.scrollTo({ top: geometry.top + geometry.intro + Math.max(0, Math.min(tickets.length - 1, index)) * geometry.step, behavior: "instant" })
       const focus = (event: FocusEvent) => {
         if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) moveTo.current(0)
       }
@@ -176,7 +193,7 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
     observer.observe(stage); observer.observe(heading)
     void document.fonts.ready.then(schedule)
     return () => {
-      disposed = true; cancelAnimationFrame(refreshFrame); observer.disconnect(); media.revert(); section.style.removeProperty("height")
+      disposed = true; cancelAnimationFrame(refreshFrame); observer.disconnect(); media.revert(); section.style.removeProperty("height"); releasePrevious(section, artists)
       moveTo.current = () => undefined
       if (header) { delete header.dataset.eventBridge; delete header.dataset.eventTone }
     }
