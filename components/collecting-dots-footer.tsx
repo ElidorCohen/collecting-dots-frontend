@@ -33,7 +33,7 @@ export default function CollectingDotsFooter() {
     const sourceSleeve = sourceStage?.querySelector<HTMLElement>("[data-demo-sleeve]")
     const words = Array.from(stage.querySelectorAll<HTMLElement>("[data-footer-word]"))
     const pieces = Array.from(stage.querySelectorAll<HTMLElement>("[data-footer-reveal]"))
-    const geometry = { width: 1, height: 1, top: 0, intro: 1, range: 1, sourceX: 0, sourceY: 0, sourceSize: 16, targetX: 0, targetY: 0, targetSize: 24 }
+    const geometry = { width: 1, height: 1, top: 0, intro: 1, range: 1, above: 1, sourceX: 0, sourceY: 0, sourceSize: 16, targetX: 0, targetY: 0, targetSize: 24 }
     let disposed = false, reduced = false, refreshFrame = 0
     const measure = () => {
       geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
@@ -50,7 +50,7 @@ export default function CollectingDotsFooter() {
       // The sleeve frame is static; its animated cover may still be arriving during refresh. The flying dot lives
       // in this stage, which rides directly below the Demos stage while it arrives, so its start is the sleeve's
       // dot one Demos stage height up: both move with the page together and the dot never leaves the sleeve.
-      const above = originStage?.height ?? geometry.height
+      const above = geometry.above = originStage?.height ?? geometry.height
       geometry.sourceX = originStage && sleeve ? sleeve.left - originStage.left + sleeve.width * SLEEVE_DOT.x : origin && originStage ? origin.left - originStage.left + origin.width / 2 : geometry.width * .79
       geometry.sourceY = (originStage && sleeve ? sleeve.top - originStage.top + sleeve.width * SLEEVE_DOT.y - SLEEVE_DOT.lift : origin && originStage ? origin.top - originStage.top + origin.height / 2 : geometry.height * .52) - above
       geometry.sourceSize = source?.offsetWidth || 16
@@ -66,7 +66,6 @@ export default function CollectingDotsFooter() {
         if (header) delete header.dataset.footerBridge
       } else {
         const clock = { progress: 0 }
-        let live: ScrollTrigger | undefined
         gsap.set(matte, { y: 0 })
         const word = words.map(node => ({ x: gsap.quickSetter(node, "x", "px"), opacity: gsap.quickSetter(node, "opacity") }))
         const piece = pieces.map(node => ({ y: gsap.quickSetter(node, "y", "px"), opacity: gsap.quickSetter(node, "opacity"), visibility: gsap.quickSetter(node, "visibility") }))
@@ -84,20 +83,23 @@ export default function CollectingDotsFooter() {
             set.y(22 * (1 - smooth(t))); set.opacity(t); set.visibility(t > 0 ? "visible" : "hidden")
           })
           ruleScale(smooth((intro - .45) / .4)); ruleOpacity(clamp((intro - .4) / .25))
-          // The dot follows the scroll itself, not the smoothed clock: it hands over from the sleeve at exactly the
-          // moment the footer starts to arrive, in either direction, however fast the page is moved.
-          const arrival = live ? clamp(live.progress * geometry.range / geometry.intro) : intro
-          const t = clamp(arrival / .96), inverse = 1 - t
+          // The dot follows the scroll itself, not the smoothed clock, and it hands over from the sleeve at exactly the
+          // moment the Demos stage lets go and starts moving with the footer. That is read from where the footer is
+          // now, not from the trigger's start: Safari's bars change the window height without a refresh, which once
+          // started the handoff while Demos was still pinned and left the dot hanging inside the sleeve.
+          const arrival = clamp((geometry.above - (geometry.top - window.scrollY)) / geometry.intro)
+          // It rides on the sleeve for the first stretch, while Safari's bottom bar can still cover the footer's edge.
+          const t = clamp((arrival - .14) / .82), inverse = 1 - t
           dotX(inverse ** 3 * geometry.sourceX + 3 * inverse ** 2 * t * geometry.width * .92 + 3 * inverse * t ** 2 * geometry.width * .57 + t ** 3 * geometry.targetX)
           dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * (geometry.sourceY + geometry.height * .17) + 3 * inverse * t ** 2 * geometry.height * .24 + t ** 3 * geometry.targetY)
           const scale = (geometry.sourceSize + (geometry.targetSize - geometry.sourceSize) * t) / 10
-          dotScaleX(scale); dotScaleY(scale); dotOpacity(t > 0 && t < 1 ? 1 : 0); periodOpacity(t >= 1 ? 1 : 0)
+          dotScaleX(scale); dotScaleY(scale); dotOpacity(arrival > 0 && t < 1 ? 1 : 0); periodOpacity(t >= 1 ? 1 : 0)
           if (source) source.dataset.footerDeparted = String(arrival > 0)
           stage.dataset.footerReady = String(intro >= .99); stage.dataset.footerProgress = String(clock.progress)
           if (header) header.dataset.footerBridge = String(intro > 0 && intro < .63)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
-        const trigger = live = ScrollTrigger.create({ trigger: footer, start: "top bottom", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render, onUpdate: render })
+        const trigger = ScrollTrigger.create({ trigger: footer, start: "top bottom", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render, onUpdate: render })
         enter.current = () => window.scrollTo({ top: geometry.top - geometry.height + geometry.intro, behavior: "instant" })
         focus = event => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) enter.current() }
         stage.addEventListener("focusin", focus); animation.progress(trigger.progress); render()
@@ -154,7 +156,9 @@ export default function CollectingDotsFooter() {
         <nav className={styles.links} aria-label="Follow Collecting Dots">{links.map(link => <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" data-footer-reveal><span>{link.label}<small>{link.detail}</small></span><ArrowUpRight size={19} /></a>)}</nav>
       </div>
       <div className={styles.colophon} data-footer-reveal><p>© 2025 Collecting Dots.<span>All rights reserved.</span></p><span className={styles.signoff}>Collecting Dots Records</span><a href="#top" onClick={returnToStart}>Back to the start<ArrowUp size={17} /></a></div>
-      <span className={styles.connector} ref={connectorRef} data-footer-connector aria-hidden="true" />
     </div>
+    {/* Outside the clipped stage: while the footer arrives the dot starts on the Demos sleeve, above the stage's top
+        edge, and Safari clips it there. The footer's own box sits exactly where the stage does until it pins. */}
+    <span className={styles.connector} ref={connectorRef} data-footer-connector aria-hidden="true" />
   </footer>
 }
