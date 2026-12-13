@@ -243,3 +243,7 @@ html {
 :root { --chapter-title: clamp(64px, 7.8vw, 128px); }
 @media (max-height: 760px) and (min-width: 700px) { :root { --chapter-title: max(52px, min(7.8vw, 12svh)); } }
 @media (max-width: 699px) { :root { --chapter-title: clamp(46px, 14vw, 88px); } }
+
+/* Focus rings only for keyboard users: the layout script marks the last input, and after a tap or click no
+   outline is drawn, even on focus a dialog moves by itself (Safari treats that as focus-visible) */
+html[data-input="pointer"] :focus-visible { outline: none !important; }

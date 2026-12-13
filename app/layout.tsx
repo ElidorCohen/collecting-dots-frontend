@@ -80,6 +80,8 @@ export const metadata: Metadata = {
 
 const SMALL_VIEWPORT_SCRIPT = `(function(){var d=document.documentElement,w=-1;function m(){if(innerWidth===w)return;w=innerWidth;var p=document.createElement("div");p.style.cssText="position:absolute;top:0;left:0;width:0;height:100svh;visibility:hidden;pointer-events:none";d.appendChild(p);var h=p.offsetHeight||innerHeight;d.removeChild(p);[680,700,740].forEach(function(t){if(h<=t)d.setAttribute("data-svh-"+t,"");else d.removeAttribute("data-svh-"+t)})}m();addEventListener("resize",m)})()`
 
+const INPUT_MODALITY_SCRIPT = `(function(){var r=document.documentElement;r.dataset.input="pointer";addEventListener("pointerdown",function(){r.dataset.input="pointer"},true);addEventListener("keydown",function(e){if(e.metaKey||e.ctrlKey||e.altKey)return;if(e.target&&e.target.matches&&e.target.matches("input,textarea,select,[contenteditable]")&&e.key.length===1)return;r.dataset.input="keyboard"},true)})()`
+
 export default function RootLayout({
   children,
 }: {
@@ -91,6 +93,9 @@ export default function RootLayout({
         {/* Short-phone layouts follow the small viewport, measured once per width: Safari's bar changes the window
             height on every scroll direction change, and height media queries would re-lay the whole page each time */}
         <script dangerouslySetInnerHTML={{ __html: SMALL_VIEWPORT_SCRIPT }} />
+        {/* Focus rings are for keyboard users: after a tap or click, focus that a dialog moves on its own (to its
+            close button, or back to the card that opened it) would otherwise draw an orange frame on phones */}
+        <script dangerouslySetInnerHTML={{ __html: INPUT_MODALITY_SCRIPT }} />
         <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
       </head>
       <body className={`${inter.variable} ${outfit.variable} ${bnBobbieSans.variable} font-sans antialiased`}>
