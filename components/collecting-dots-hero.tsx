@@ -70,7 +70,7 @@ type KnockoutZoom = { letter: string; stem?: number }
 const KNOCKOUTS: { lines: string[]; zoom?: KnockoutZoom }[] = [
   { lines: ["DOTS"] },
   { lines: ["ARE"], zoom: { letter: "E", stem: .29 } },
-  { lines: ["EVERY", "WHERE."], zoom: { letter: "." } },
+  { lines: ["EVERYWHERE."], zoom: { letter: "." } },
 ]
 const DOT_DIAMETER = 8
 const DOT_FORMATION = [[227, 645], [288, 612], [357, 638], [394, 699], [372, 766], [306, 797], [234, 766], [197, 705], [263, 697], [326, 654], [337, 748], [300, 706]]
@@ -565,7 +565,13 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         const filmFrame = {
           x: () => geometry.phone ? 24 : geometry.width * 0.038,
           y: () => geometry.height * (geometry.phone ? 0.43 : 0.56),
-          scale: () => geometry.phone ? 0.47 : 0.38, transformOrigin: "0 0",
+          // On phones the film ends just above its caption, which sits above the link and the music dock
+          scale: () => {
+            if (!geometry.phone) return 0.38
+            const caption = story?.querySelector<HTMLElement>("[data-story-film-caption]")
+            const room = caption ? (caption.offsetTop - 10) / geometry.height - 0.43 : 0.47
+            return Math.min(0.47, Math.max(0.3, room))
+          }, transformOrigin: "0 0",
         }
         if (reduced) {
           timeline.to(footage, { opacity: 0, duration: 0.06 }, 1)

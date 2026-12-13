@@ -115,6 +115,9 @@
   .heading h2 { font-size: min(var(--chapter-title), 10.4vw); white-space: nowrap; }
   .content { top: 24%; bottom: calc(90px + var(--dock-space)); display: flex; flex-direction: column; gap: 15px; }
   .screenColumn, .index { width: 100%; }
+  /* The list takes what is left above the footer; on short phones the last row fades out under it
+     instead of running into "The moments pass" (All recordings opens the rest) */
+  .index { flex: 1 1 auto; min-height: 0; overflow: hidden; mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
   .screenChrome { margin-bottom: 7px; font-size: 9px; gap: 12px; }
   .screenChrome i { width: 5px; height: 5px; }
   .play { left: 14px; bottom: 14px; gap: 10px; font-size: 10px; }

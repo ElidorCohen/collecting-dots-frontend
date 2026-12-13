@@ -40,8 +40,10 @@
   .curator figcaption { max-width: none; padding-top: 8px; font-size: 10px; }
   .curator figcaption > span { display: block; }
   .lightbox figcaption { padding-top: 6px; font-size: 10px; }
-  .filmCaption { left: 24px; top: calc(90% + 8px); width: 49%; font-size: 10px; }
-  .next { left: 24px; right: auto; bottom: max(12px, env(safe-area-inset-bottom)); gap: 22px; font-size: 11px; }
+  /* Caption and link stack above the music dock, and the landing film shrinks to end above them (hero measures
+     the caption), so nothing overlaps on short phones or hides under the dock */
+  .filmCaption { left: 24px; top: auto; bottom: calc(58px + var(--dock-space)); width: 49%; font-size: 10px; }
+  .next { left: 24px; right: auto; bottom: calc(8px + var(--dock-space)); min-height: 44px; gap: 22px; font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .line { overflow: visible; }
