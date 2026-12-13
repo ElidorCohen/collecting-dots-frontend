@@ -49,10 +49,10 @@ const FILM_SPAN = 1.75
 const FILM_CUTS = FILM_SHOTS.slice(1).flatMap((shot, index) => shot.from - FILM_SHOTS[index].to > 1
   ? [(shot.from + FILM_SHOTS[index].to) / 2 / (PHONE_FRAME_COUNT - 1)] : [])
 /** Film clock (0-1) to a position in the source film (0-1), shot by shot */
-const cutFilm = (clock: number) => {
+const cutFilm = (clock: number, shots: readonly { from: number; to: number; share: number }[] = FILM_SHOTS) => {
   let start = 0
-  for (const shot of FILM_SHOTS) {
-    if (clock <= start + shot.share || shot === FILM_SHOTS[FILM_SHOTS.length - 1]) {
+  for (const shot of shots) {
+    if (clock <= start + shot.share || shot === shots[shots.length - 1]) {
       const within = Math.max(0, Math.min(1, (clock - start) / shot.share))
       return (shot.from + (shot.to - shot.from) * within) / (PHONE_FRAME_COUNT - 1)
     }
@@ -131,11 +131,12 @@ const roundedWindow = (x: number, y: number, width: number, height: number, radi
 
 // portraitIntro brings back OMRI's portrait and the gathering dots before the film. Off by default:
 // the opener starts on the film, and the portrait code and media stay in the project for later.
-export default function CollectingDotsHero({ preview = false, continueStory = false, smoothFirstShot = false, portraitIntro = false }: { preview?: boolean; continueStory?: boolean; smoothFirstShot?: boolean; portraitIntro?: boolean }) {
+export default function CollectingDotsHero({ preview = false, continueStory = false, smoothFirstShot = false, portraitIntro = false, splitWords = false }: { splitWords?: boolean; preview?: boolean; continueStory?: boolean; smoothFirstShot?: boolean; portraitIntro?: boolean }) {
   const headerRef = useRef<HTMLElement>(null)
   const journeyLength = continueStory ? 1.52 : 1
   // Without the portrait the scroll starts where the film starts (journey 0.65, or 0.27 with reduced motion)
-  const knockoutSet = smoothFirstShot ? LABEL_KNOCKOUTS : KNOCKOUTS
+  // splitWords: the label film with the three separate words instead of the one closing line
+  const knockoutSet = smoothFirstShot && !splitWords ? LABEL_KNOCKOUTS : KNOCKOUTS
   const scrollLength = journeyLength - (portraitIntro ? 0 : JOURNEY.film) + (smoothFirstShot ? (FILM_SPAN - 1) * (1 - JOURNEY.film) : 0)
   const reducedScrollLength = journeyLength - (portraitIntro ? 0 : 0.27)
   const sectionRef = useRef<HTMLElement>(null)
@@ -597,7 +598,9 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       timeline.fromTo(liquidCanvas ? [footage, liquidCanvas] : footage, { opacity: 0 }, { opacity: 1, duration: reduced ? 0.04 : 0.022 }, reduced ? 0.23 : JOURNEY.reveal)
       timeline.fromTo([shade, controls], { opacity: 0 }, { opacity: 1, duration: reduced ? 0.1 : 0.05 }, reduced ? 0.3 : JOURNEY.controls)
       // The label film's one line closes in once the crowd shot has had its own moment (it starts at journey .868)
-      const beats = reduced ? [[0.36, 0.53], [0.57, 0.75], [0.79, 1.08]] : smoothFirstShot ? [[0.905, 1.04]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
+      const beats = reduced ? [[0.36, 0.53], [0.57, 0.75], [0.79, 1.08]] : // Three separate words run through the film: DOTS over the DOT sign, ARE over Drop it, EVERYWHERE. over the crowd,
+      // each shot seen clean for a moment first (shots start at journey .727, .811 and .868)
+      smoothFirstShot && splitWords ? [[0.742, 0.805], [0.822, 0.862], [0.882, 1.04]] : smoothFirstShot ? [[0.905, 1.04]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
       beats.forEach(([start, end], index) => {
         const knockout = knockouts[index]
         if (!reduced && knockout) {
@@ -607,7 +610,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           timeline.fromTo(knockout.layer, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.02 }, start - 0.005)
           timeline.fromTo(knockout.view, { scale: 1.45 }, { scale: 1, duration: 0.035, ease: "power3.out" }, start - 0.005)
           // A long-held line drifts slowly toward the reader instead of standing still
-          const drift = smoothFirstShot ? 1.12 : 1
+          const drift = smoothFirstShot && !splitWords ? 1.12 : 1
           if (drift !== 1) timeline.fromTo(knockout.view, { scale: 1 }, { scale: drift, duration: leave - 0.03 - (start + 0.03), ease: "none", immediateRender: false }, start + 0.03)
           if (knockout.zoom) {
             timeline.fromTo(knockout.view, { scale: drift }, { scale: 34, duration: 0.03, ease: "power3.in", immediateRender: false }, leave - 0.03)
@@ -735,7 +738,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       retryRef.current = () => undefined
       if (header) delete header.dataset.afterStory
     }
-  }, { scope: sectionRef, dependencies: [continueStory, smoothFirstShot], revertOnUpdate: true })
+  }, { scope: sectionRef, dependencies: [continueStory, smoothFirstShot, splitWords], revertOnUpdate: true })
 
   useEffect(() => {
     const closeMenu = (event: KeyboardEvent) => {
