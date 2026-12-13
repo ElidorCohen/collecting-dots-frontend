@@ -45,10 +45,10 @@ const FILM_SHOTS = [
 ] as const
 // The three-word version: Drop it like it's dot carries ARE, so it gets more room
 const WORD_FILM_SHOTS = [
-  { from: 0, to: 25, share: .2 },
-  { from: 26, to: 106, share: .22 },
-  { from: 188, to: 200, share: .24 },
-  { from: 201, to: 267, share: .34 },
+  { from: 0, to: 25, share: .22 },    // ends at journey .727, under DOTS on black
+  { from: 26, to: 106, share: .27 },  // the DOT sign, clean once DOTS lifts; ends at .8215
+  { from: 188, to: 200, share: .2 },  // ends at .8915
+  { from: 201, to: 267, share: .31 },
 ] as const
 // The film's scroll distance relative to the rest of the journey (about four screens on a phone)
 const FILM_SPAN = 1.75
@@ -88,7 +88,7 @@ const STORY_REST = 1.5
 // The Play button walks the whole opener on its own: [journey time reached, seconds to get there].
 // OMRI's gesture runs a little faster than filmed, the film a little slower than cut, so each shot can be read.
 const AUTOPLAY: readonly (readonly [number, number])[] = [
-  [JOURNEY.motion, 1.1],              // the title lets go of its coral dot
+  [JOURNEY.motion, 0.25],             // the title lets go of its coral dot (barely moves: kept short so Play answers at once)
   [JOURNEY.motion + JOURNEY.motionDuration, 5.6], // OMRI gathers the dots and flicks them
   [JOURNEY.film, 1.3],                // the dots open into the film
   [1.04, 8.5], // about 1.6s per shot, and the closing line has its own moment                          // the label film and its three words
@@ -213,7 +213,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       const outline = layer?.querySelector<SVGGElement>("[data-knockout-outline]")
       if (!layer || !svg || !word || !text || !probe) return null
       // The zoom is written by hand: a cached SVG origin kept stale offsets across re-measures.
-      return { layer, svg, word, text, probe, outline, outlineText: outline?.querySelector("text") ?? null, zoom, letter: zoom ? lines.join("").indexOf(zoom.letter) : -1, view: { scale: 1, x: 0, y: 0 }, last: "" }
+      return { layer, svg, word, text, probe, outline, outlineText: outline?.querySelector("text") ?? null, zoom, letter: zoom ? lines.join("").indexOf(zoom.letter) : -1, view: { scale: 1, x: 0, y: 0, pan: 0, cx: 0, cy: 0 }, last: "" }
     })
     const inkCanvas = document.createElement("canvas").getContext("2d")
     const chapterRail = chaptersRef.current
@@ -309,8 +309,9 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
 
     const applyKnockoutZoom = () => knockouts.forEach(knockout => {
       if (!knockout) return
-      const { scale, x, y } = knockout.view
-      const transform = `translate(${x} ${y}) scale(${scale}) translate(${-x} ${-y})`
+      const { scale, x, y, pan, cx, cy } = knockout.view
+      // pan carries the aimed letter toward the middle of the screen as the camera dives into it
+      const transform = `translate(${x + (cx - x) * pan} ${y + (cy - y) * pan}) scale(${scale}) translate(${-x} ${-y})`
       if (transform !== knockout.last) {
         knockout.word.setAttribute("transform", knockout.last = transform)
         knockout.outline?.setAttribute("transform", transform)
@@ -337,6 +338,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           const size = stacked ? Math.min(width * (lines.length > 1 ? .9 : .8) / Math.max(...lineWidths) * 100, height * .3) : Math.min(width * .86 / natural * 100, height * .42)
           const lineHeight = size * .88, middle = (lines.length - 1) / 2
           svg.setAttribute("viewBox", `0 0 ${width} ${height}`)
+          view.cx = width / 2; view.cy = height / 2
           for (const node of [probe, text, ...(knockout.outlineText ? [knockout.outlineText] : [])]) {
             node.setAttribute("font-size", String(size))
             node.setAttribute("x", stacked ? "0" : String((width - natural * size / 100) / 2))
@@ -612,8 +614,9 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       timeline.fromTo([shade, controls], { opacity: 0 }, { opacity: 1, duration: reduced ? 0.1 : 0.05 }, reduced ? 0.3 : JOURNEY.controls)
       // The label film's one line closes in once the crowd shot has had its own moment (it starts at journey .868)
       const beats = reduced ? [[0.36, 0.53], [0.57, 0.75], [0.79, 1.08]] : // Three separate words run through the film: DOTS over the DOT sign, ARE over Drop it, EVERYWHERE. over the crowd,
-      // each shot seen clean for a moment first (shots start at journey .72, .797 and .881)
-      smoothFirstShot && splitWords ? [[0.733, 0.79], [0.806, 0.875], [0.892, 1.04]] : smoothFirstShot ? [[0.905, 1.04]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
+      // DOTS comes in on black as the street signs end and lifts off to reveal the DOT sign (Omri's order:
+      // OMRI, the signs, DOTS, the sign); ARE over Drop it, EVERYWHERE. over the crowd
+      smoothFirstShot && splitWords ? [[0.7, 0.775], [0.826, 0.885], [0.9, 1.04]] : smoothFirstShot ? [[0.905, 1.04]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
       beats.forEach(([start, end], index) => {
         const knockout = knockouts[index]
         if (!reduced && knockout) {
@@ -628,7 +631,9 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           // The outline only shapes the word at rest; it would thicken as the camera dives
           if (knockout.outline) timeline.fromTo(knockout.outline, { opacity: 1 }, { opacity: 0, duration: 0.01, ease: "none", immediateRender: false }, leave - 0.03)
           if (knockout.zoom) {
-            timeline.fromTo(knockout.view, { scale: drift }, { scale: 34, duration: 0.03, ease: "power3.in", immediateRender: false }, leave - 0.03)
+            // The label film's dives end in the middle of the screen, not out at the letter's side
+            const pan = smoothFirstShot ? 1 : 0
+            timeline.fromTo(knockout.view, { scale: drift, pan: 0 }, { scale: 34, pan, duration: 0.03, ease: "power3.in", immediateRender: false }, leave - 0.03)
             timeline.to(knockout.layer, { autoAlpha: 0, duration: 0.012, ease: "none" }, leave - 0.012)
           } else {
             timeline.fromTo(knockout.view, { scale: 1 }, { scale: .92, duration: 0.02, ease: "power2.in", immediateRender: false }, leave - 0.02)
@@ -807,9 +812,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       const share = (until - Math.max(start, segmentStart)) / (until - segmentStart)
       timeline.to(clock, { time: until, duration: seconds * share, ease: index === AUTOPLAY.length - 1 ? "power2.out" : "none", onUpdate: apply })
     })
-    // A gentle start instead of a jolt
-    timeline.timeScale(0)
-    gsap.to(timeline, { timeScale: 1, duration: .7, ease: "sine.in" })
+    // Moving from the first frame, so the press never feels unanswered
     autoplay.timeline = timeline
     if (!autoplay.release) {
       // The visitor's own touch, wheel or scrolling key hands the page back to them. The Play button and the
