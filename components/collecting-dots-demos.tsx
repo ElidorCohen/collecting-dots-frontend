@@ -43,18 +43,24 @@ export default function CollectingDotsDemos() {
     const header = document.querySelector<HTMLElement>("[data-story-header]")
     const source = document.querySelector<HTMLElement>("[data-merch-handoff-dot]")
     const lines = Array.from(stage.querySelectorAll<HTMLElement>("[data-demo-line]"))
-    const geometry = { width: 1, height: 1, top: 0, intro: 1, range: 1, sourceX: 0, sourceY: 0, sourceSize: 8, targetX: 0, targetY: 0 }
+    const geometry = { width: 1, height: 1, top: 0, intro: 1, range: 1, above: 1, sourceX: 0, sourceY: 0, sourceSize: 8, targetX: 0, targetY: 0 }
     let disposed = false, reduced = false, refreshFrame = 0
     const measure = () => {
       geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
-      geometry.intro = geometry.height * .95; geometry.range = geometry.intro + geometry.height * .12
-      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range}px`
+      // Demos arrives with the page itself: it follows Merch in the normal flow, and its entrance runs while the
+      // browser scrolls it up over the Merch stage (the intro); then its stage pins. Nothing chases the finger.
+      const merchStage = source?.closest<HTMLElement>("[data-merch-stage]")
+      geometry.above = merchStage?.offsetHeight || geometry.height
+      geometry.intro = geometry.above; geometry.range = geometry.intro + geometry.height * .12
+      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range - geometry.intro}px`
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       const bounds = stage.getBoundingClientRect(), frame = sleeve.getBoundingClientRect()
       geometry.targetX = frame.left - bounds.left + frame.width * SLEEVE_DOT.x; geometry.targetY = frame.top - bounds.top + frame.width * SLEEVE_DOT.y - SLEEVE_DOT.lift
-      const origin = source?.getBoundingClientRect(), merch = source?.closest<HTMLElement>("[data-merch-stage]")?.getBoundingClientRect()
+      // The flying dot lives on the section, which rides directly below the Merch stage while it arrives, so its
+      // start is the tag's hole one Merch stage height up: both move with the page and the dot never leaves it.
+      const origin = source?.getBoundingClientRect(), merch = merchStage?.getBoundingClientRect()
       geometry.sourceX = origin && merch ? origin.left - merch.left + origin.width / 2 : geometry.width * .5
-      geometry.sourceY = origin && merch ? origin.top - merch.top + origin.height / 2 : geometry.height * .2
+      geometry.sourceY = (origin && merch ? origin.top - merch.top + origin.height / 2 : geometry.height * .2) - geometry.above
       geometry.sourceSize = origin?.width || 8
     }
     const media = gsap.matchMedia()
@@ -68,13 +74,13 @@ export default function CollectingDotsDemos() {
         if (header) delete header.dataset.demoBridge
       } else {
         const clock = { progress: 0 }
-        const matteY = gsap.quickSetter(matte, "y", "px"), roomX = gsap.quickSetter(room, "x", "px")
+        gsap.set(matte, { y: 0 })
+        const roomX = gsap.quickSetter(room, "x", "px")
         const text = lines.map(line => ({ x: gsap.quickSetter(line, "x", "px"), opacity: gsap.quickSetter(line, "opacity") }))
         const coverY = gsap.quickSetter(sleeveButton, "y", "px"), coverRotation = gsap.quickSetter(cover, "rotation", "deg"), coverOpacity = gsap.quickSetter(cover, "opacity"), footerOpacity = gsap.quickSetter(footer, "opacity")
         const dotX = gsap.quickSetter(connector, "x", "px"), dotY = gsap.quickSetter(connector, "y", "px"), dotScaleX = gsap.quickSetter(connector, "scaleX"), dotScaleY = gsap.quickSetter(connector, "scaleY"), dotOpacity = gsap.quickSetter(connector, "opacity"), holeOpacity = gsap.quickSetter(hole, "opacity")
         const render = () => {
           const intro = clamp(clock.progress * geometry.range / geometry.intro)
-          matteY(geometry.height * (1 - smooth(intro / .64)))
           roomX(geometry.width * .48 * (1 - smooth((intro - .12) / .54)))
           text.forEach((set, index) => { const t = clamp((intro - .3 - index * .06) / .3); set.x(-55 * (1 - smooth(t))); set.opacity(t) })
           const arrival = smooth((intro - .28) / .62)
@@ -83,25 +89,31 @@ export default function CollectingDotsDemos() {
           const live = String(clamp((intro - .28) / .3) >= .5)
           if (sleeve.dataset.live !== live) sleeve.dataset.live = live
           footerOpacity(clamp((intro - .7) / .3))
-          const t = clamp(intro / .96), inverse = 1 - t
+          // The dot follows the scroll itself, not the smoothed clock: it leaves the tag exactly when the Merch stage
+          // lets go and starts moving with Demos, read from where Demos is now (Safari's bars change the window
+          // height without a refresh). It rides on the tag for the first stretch, then flies.
+          const handoff = clamp((geometry.above - (geometry.top - window.scrollY)) / geometry.intro)
+          const t = clamp((handoff - .14) / .82), inverse = 1 - t
           dotX(inverse ** 3 * geometry.sourceX + 3 * inverse ** 2 * t * geometry.width * .7 + 3 * inverse * t ** 2 * geometry.width * .92 + t ** 3 * geometry.targetX)
-          dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * geometry.height * .06 + 3 * inverse * t ** 2 * geometry.height * .22 + t ** 3 * geometry.targetY)
+          dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * (geometry.sourceY + geometry.height * .2) + 3 * inverse * t ** 2 * geometry.height * .22 + t ** 3 * geometry.targetY)
           const scale = (geometry.sourceSize + (16 - geometry.sourceSize) * t) / 10
+          // The record's hole takes over only once the sleeve has settled under it
+          const seated = t >= 1 && arrival >= .999
           dotScaleX(scale); dotScaleY(scale)
-          dotOpacity(t > 0 && t < 1 ? 1 : 0); holeOpacity(t >= 1 ? 1 : 0)
-          if (source) source.dataset.demoDeparted = String(intro > 0)
+          dotOpacity(handoff > 0 && !seated ? 1 : 0); holeOpacity(seated ? 1 : 0)
+          if (source) source.dataset.demoDeparted = String(handoff > 0)
           // Clickable as soon as the orange matte covers the screen (intro .64), not only once the entrance ends;
           // before that the section underneath still shows and keeps its clicks
           stage.dataset.demoReady = String(intro >= .64); stage.dataset.demoProgress = String(clock.progress)
           if (header) header.dataset.demoBridge = String(intro > 0 && intro < .65)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
-        const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render })
-        enter.current = () => window.scrollTo({ top: geometry.top + geometry.intro, behavior: "instant" })
+        const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render, onUpdate: render })
+        enter.current = () => window.scrollTo({ top: geometry.top, behavior: "instant" })
         focus = event => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) enter.current() }
         stage.addEventListener("focusin", focus); animation.progress(trigger.progress); render()
       }
-      ScrollTrigger.create({ trigger: section, start: () => geometry.top + (reduced ? 0 : geometry.intro * .6), end: "bottom top+=40", onToggle: self => { if (header) header.dataset.demoTone = self.isActive ? "split" : "" }, onRefresh: self => { if (header) header.dataset.demoTone = self.isActive ? "split" : "" } })
+      ScrollTrigger.create({ trigger: section, start: () => reduced ? geometry.top : geometry.top - geometry.intro * .4, end: "bottom top+=40", onToggle: self => { if (header) header.dataset.demoTone = self.isActive ? "split" : "" }, onRefresh: self => { if (header) header.dataset.demoTone = self.isActive ? "split" : "" } })
       return () => { if (focus) stage.removeEventListener("focusin", focus) }
     })
     const schedule = () => { if (disposed || refreshFrame) return; refreshFrame = requestAnimationFrame(() => { refreshFrame = 0; if (!disposed) { measure(); ScrollTrigger.refresh() } }) }
@@ -173,8 +185,9 @@ export default function CollectingDotsDemos() {
         <footer className={styles.footer} ref={footerRef}><p>Independent minds.<br /><span>A shared frequency.</span></p><span className={styles.dotSignature} aria-hidden="true">{[0, 1, 2, 3, 4, 5, 6].map(dot => <i key={dot} />)}<span>→</span></span><p>From your studio<br /><span>to our collection.</span></p></footer>
         {dragging && <div className={styles.dropOverlay} aria-hidden="true"><div>{enabled ? <><strong>Drop your tracks</strong><span>MP3 / WAV · Up to 10 tracks · 150 MB each</span></> : <><strong>Submissions are closed</strong><span>Back for more soon</span></>}</div></div>}
         <input ref={pickerRef} type="file" accept={DEMO_ACCEPT} multiple hidden aria-label="Choose demo audio files" onChange={event => { receive(Array.from(event.target.files || [])); event.target.value = "" }} />
-        <span ref={connectorRef} className={styles.connector} data-demo-connector aria-hidden="true" />
       </div>
+      {/* Outside the clipped stage: while Demos arrives the dot starts on the Merch tag, above the stage's top edge */}
+      <span ref={connectorRef} className={styles.connector} data-demo-connector aria-hidden="true" />
     </section>
     <DemoSubmissionForm open={open} onClose={() => setOpen(false)} incoming={incoming} loading={loading} enabled={enabled} />
   </>

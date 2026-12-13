@@ -49,18 +49,24 @@ export default function CollectingDotsMerchandise() {
     const panels = Array.from(stage.querySelectorAll<HTMLElement>("[data-merch-paper]"))
     const lines = Array.from(stage.querySelectorAll<HTMLElement>("[data-merch-line]"))
     const choices = Array.from(stage.querySelectorAll<HTMLElement>("[data-merch-choice]"))
-    const geometry = { width: 1, height: 1, top: 0, intro: 1, range: 1, sourceX: 0, sourceY: 0, sourceSize: 6, targetX: 0, targetY: 0, targetSize: 8 }
+    const geometry = { width: 1, height: 1, top: 0, intro: 1, range: 1, above: 1, sourceX: 0, sourceY: 0, sourceSize: 6, targetX: 0, targetY: 0, targetSize: 8 }
     let disposed = false, reduced = false, refreshFrame = 0
     const measure = () => {
       geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
-      geometry.intro = geometry.height * 1.05; geometry.range = geometry.intro + geometry.height * .12
-      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range}px`
+      // Merch arrives with the page itself: it follows Archive in the normal flow, and its entrance runs while the
+      // browser scrolls it up over the Archive stage (the intro); then its stage pins. Nothing chases the finger.
+      const archiveStage = source?.closest<HTMLElement>("[data-archive-stage]")
+      geometry.above = archiveStage?.offsetHeight || geometry.height
+      geometry.intro = geometry.above; geometry.range = geometry.intro + geometry.height * .12
+      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range - geometry.intro}px`
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       const bounds = stage.getBoundingClientRect(), target = hole.getBoundingClientRect()
       geometry.targetX = target.left - bounds.left + target.width / 2; geometry.targetY = target.top - bounds.top + target.height / 2; geometry.targetSize = target.width
-      const origin = source?.getBoundingClientRect(), archive = source?.closest<HTMLElement>("[data-archive-stage]")?.getBoundingClientRect()
+      // The flying dot lives on the section, directly below the Archive stage while Merch arrives: its start is the
+      // archive's light one Archive stage height up, so both move with the page and the dot never leaves it.
+      const origin = source?.getBoundingClientRect(), archive = archiveStage?.getBoundingClientRect()
       geometry.sourceX = origin && archive ? origin.left - archive.left + origin.width / 2 : geometry.width * .04
-      geometry.sourceY = origin && archive ? origin.top - archive.top + origin.height / 2 : geometry.height * .28
+      geometry.sourceY = (origin && archive ? origin.top - archive.top + origin.height / 2 : geometry.height * .28) - geometry.above
       geometry.sourceSize = origin?.width || 6
     }
     const media = gsap.matchMedia()
@@ -74,7 +80,7 @@ export default function CollectingDotsMerchandise() {
         gsap.set(connector, { opacity: 0 }); stage.dataset.merchReady = "true"; enter.current = () => undefined
       } else {
         const clock = { progress: 0 }
-        const paper = panels.map(panel => gsap.quickSetter(panel, "y", "px"))
+        gsap.set(panels, { y: 0 })
         const text = lines.map(line => ({ y: gsap.quickSetter(line, "y", "px"), opacity: gsap.quickSetter(line, "opacity") }))
         const choice = choices.map(item => ({ y: gsap.quickSetter(item, "y", "px"), opacity: gsap.quickSetter(item, "opacity") }))
         const mainY = gsap.quickSetter(main, "y", "px"), mainRotation = gsap.quickSetter(main, "rotation", "deg"), mainOpacity = gsap.quickSetter(main, "opacity")
@@ -86,7 +92,6 @@ export default function CollectingDotsMerchandise() {
         const live = (node: HTMLElement, opacity: number) => { const value = String(opacity >= .5); if (node.dataset.live !== value) node.dataset.live = value }
         const render = () => {
           const intro = clamp(clock.progress * geometry.range / geometry.intro)
-          paper.forEach((set, i) => set(geometry.height * (1 - smooth((intro - i * .065) / .62))))
           text.forEach((set, i) => { const t = clamp((intro - .25 - i * .065) / .3); set.y(28 * (1 - t)); set.opacity(t); live(lines[i], t) })
           choice.forEach((set, i) => { const t = clamp((intro - .48 - i * .035) / .28); set.y(16 * (1 - t)); set.opacity(t); live(choices[i], t) })
           const photo = smooth((intro - .22) / .65)
@@ -94,23 +99,27 @@ export default function CollectingDotsMerchandise() {
           const accessory = smooth((intro - .42) / .48)
           nextX(geometry.width * .12 * (1 - accessory)); nextOpacity(clamp((intro - .48) / .35)); live(next, clamp((intro - .48) / .35))
           tagOpacity(clamp((intro - .56) / .3)); footerOpacity(clamp((intro - .72) / .28)); live(footer, clamp((intro - .72) / .28))
-          const t = clamp(intro / .94), inverse = 1 - t
+          // The dot follows the scroll itself, not the smoothed clock: it leaves the light exactly when the Archive
+          // stage lets go and starts moving with Merch, read from where Merch is now (Safari's bars change the
+          // window height without a refresh). It rides on the light for the first stretch, then flies.
+          const handoff = clamp((geometry.above - (geometry.top - window.scrollY)) / geometry.intro)
+          const t = clamp((handoff - .14) / .8), inverse = 1 - t
           dotX(inverse ** 3 * geometry.sourceX + 3 * inverse ** 2 * t * geometry.width * .22 + 3 * inverse * t ** 2 * geometry.width * .48 + t ** 3 * geometry.targetX)
-          dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * geometry.height * .08 + 3 * inverse * t ** 2 * geometry.height * .08 + t ** 3 * geometry.targetY)
+          dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * (geometry.sourceY + geometry.height * .3) + 3 * inverse * t ** 2 * geometry.height * .08 + t ** 3 * geometry.targetY)
           const scale = (geometry.sourceSize + (geometry.targetSize - geometry.sourceSize) * t) / 10
-          dotScaleX(scale); dotScaleY(scale); dotOpacity(t > 0 && t < 1 ? 1 : 0); holeOpacity(t >= 1 ? 1 : 0)
-          if (source) source.dataset.merchDeparted = String(intro > 0)
+          dotScaleX(scale); dotScaleY(scale); dotOpacity(handoff > 0 && t < 1 ? 1 : 0); holeOpacity(t >= 1 ? 1 : 0)
+          if (source) source.dataset.merchDeparted = String(handoff > 0)
           stage.dataset.merchReady = String(intro >= .99); stage.dataset.merchProgress = String(clock.progress)
           if (header) header.dataset.merchBridge = String(intro > 0 && intro < .6)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
-        const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render })
-        enter.current = () => window.scrollTo({ top: geometry.top + geometry.intro, behavior: "instant" })
+        const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render, onUpdate: render })
+        enter.current = () => window.scrollTo({ top: geometry.top, behavior: "instant" })
         focus = event => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) enter.current() }
         stage.addEventListener("focusin", focus)
         animation.progress(trigger.progress); render()
       }
-      ScrollTrigger.create({ trigger: section, start: () => geometry.top + (reduced ? 0 : geometry.intro * .5), end: "bottom top+=40",
+      ScrollTrigger.create({ trigger: section, start: () => reduced ? geometry.top : geometry.top - geometry.intro * .5, end: "bottom top+=40",
         onToggle: self => { if (header) header.dataset.merchTone = self.isActive ? "light" : "" },
         onRefresh: self => { if (header) header.dataset.merchTone = self.isActive ? "light" : "" },
       })
@@ -174,7 +183,8 @@ export default function CollectingDotsMerchandise() {
       </figure>
       <button className={styles.nextPiece} ref={nextRef} onClick={() => select(nextIndex)} aria-label={`Next piece: ${next.shortName}`}><span className={styles.nextImage}>{photograph(next.images[0], next.shortName, true)}</span><span className={styles.nextCaption}><span>Next piece<small>{next.shortName}</small></span><ArrowRight size={18} /></span></button>
       <footer className={styles.footer} ref={footerRef}><p>Collecting Dots × {product.brandName}<span>{count(products.length)} pieces. {brands === 1 ? "One collection." : `${count(brands)} collaborations.`}</span></p><span className={styles.counter}>{String(selected + 1).padStart(2, "0")}<i />{String(products.length).padStart(2, "0")}</span><a href={product.url} target="_blank" rel="noopener noreferrer">{product.url.includes("/collections/") ? "Shop full collection" : "Shop this piece"}<ArrowUpRight size={18} /></a></footer>
-      <span className={styles.connector} ref={connectorRef} aria-hidden="true" data-merch-connector />
     </div>
+    {/* Outside the clipped stage: while Merch arrives the dot starts on the Archive light, above the stage's top edge */}
+    <span className={styles.connector} ref={connectorRef} aria-hidden="true" data-merch-connector />
   </section>
 }

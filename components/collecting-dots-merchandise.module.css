@@ -1,7 +1,7 @@
-.section { --paper: #ded7cb; --ink: #182219; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 50; margin-top: -100svh; scroll-margin-top: -105svh; color: var(--ink); pointer-events: none; }
+.section { --paper: #ded7cb; --ink: #182219; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 50; color: var(--ink); pointer-events: none; }
 .stage { position: sticky; top: 0; height: 100svh; min-height: 560px; overflow: clip; isolation: isolate; }
 .papers { position: absolute; inset: 0; display: flex; pointer-events: none; }
-.papers > div { flex: 1; height: 100%; background: var(--paper); transform: translateY(100svh); }
+.papers > div { flex: 1; height: 100%; background: var(--paper); }
 .papers > div:nth-child(2) { background: #e3dcd1; }
 .papers > div:nth-child(3) { background: #ddd5c8; }
 .papers > div:not(:last-child) { border-right: 1px solid #1822190d; }

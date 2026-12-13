@@ -1,6 +1,6 @@
-.section { --paper: #eee8dd; --ink: #172019; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 51; margin-top: -100svh; scroll-margin-top: -95svh; color: var(--ink); pointer-events: none; }
+.section { --paper: #eee8dd; --ink: #172019; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 51; color: var(--ink); pointer-events: none; }
 .stage { position: sticky; top: 0; height: 100svh; min-height: 560px; overflow: clip; isolation: isolate; }
-.matte { position: absolute; inset: 0; background: var(--orange); transform: translateY(100svh); }
+.matte { position: absolute; inset: 0; background: var(--orange); }
 .room { position: absolute; inset: 0 0 0 auto; width: 42%; background: var(--ink); color: #eee8dd; transform: translateX(100%); }
 .room::before { content: ''; position: absolute; inset: 0; opacity: .35; background: repeating-linear-gradient(90deg, transparent 0, transparent calc(33.333% - 1px), #eee8dd14 calc(33.333% - 1px), #eee8dd14 33.333%); }
 .room > span { position: absolute; top: 16%; left: 12%; font: 11px/1.6 var(--font-label), sans-serif; text-transform: uppercase; color: #b6bcaa; }

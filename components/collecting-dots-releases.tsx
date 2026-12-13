@@ -120,7 +120,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
     const heading = panel.querySelector<HTMLElement>("[data-release-heading]")
     const connector = connectorRef.current, period = titleDotRef.current
     const source = document.querySelector<HTMLElement>("[data-story-handoff-dot]")
-    const geometry = { startX: 0, startY: 0, startSize: 7, targetX: 0, targetY: 0, targetSize: 10, width: 1, height: 1, travel: 0, intro: 1, distance: 1, top: 0, offsets: [] as number[], cardWidth: 1, gutter: 24 }
+    const geometry = { startX: 0, startY: 0, startSize: 7, targetX: 0, targetY: 0, targetSize: 10, width: 1, height: 1, travel: 0, intro: 1, above: 1, distance: 1, top: 0, offsets: [] as number[], cardWidth: 1, gutter: 24 }
     let trigger: ScrollTrigger | undefined
     let frame = 0, disposed = false, reduced = false, lastActive = -1
     // The progress ruler is set directly: a custom property on the stage restyled every card each frame
@@ -134,15 +134,21 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       geometry.offsets = cards.map(card => card.offsetLeft - geometry.gutter)
       geometry.cardWidth = cards[0]?.offsetWidth || 1
       geometry.travel = Math.max(0, track.scrollWidth - viewport.clientWidth)
-      geometry.intro = geometry.height * 0.85
+      // Releases arrives with the page itself: it follows the opener in the normal flow, and its entrance runs while
+      // the browser scrolls it up over the opener's stage (the intro); then its stage pins. Nothing chases the finger.
+      const story = source?.closest<HTMLElement>("[data-label-story]")
+      geometry.above = story?.offsetHeight || geometry.height
+      geometry.intro = geometry.above
       geometry.distance = geometry.intro + geometry.travel * 0.95 + geometry.height * 0.22
-      section.style.height = reduced ? "auto" : `${geometry.height + geometry.distance}px`
+      section.style.height = reduced ? "auto" : `${geometry.height + geometry.distance - geometry.intro}px`
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       // Measure within the settled About composition, independent of its sticky stage's current offset.
-      const sourceBounds = source?.getBoundingClientRect(), storyBounds = source?.closest("[data-label-story]")?.getBoundingClientRect()
+      // The flying dot lives on the section, directly below the opener's stage while Releases arrives: its start is
+      // the story's dot one stage height up, so both move with the page and the dot never leaves it.
+      const sourceBounds = source?.getBoundingClientRect(), storyBounds = story?.getBoundingClientRect()
       if (sourceBounds && storyBounds) {
         geometry.startX = sourceBounds.left - storyBounds.left + sourceBounds.width / 2
-        geometry.startY = sourceBounds.top - storyBounds.top + sourceBounds.height / 2
+        geometry.startY = sourceBounds.top - storyBounds.top + sourceBounds.height / 2 - geometry.above
         geometry.startSize = sourceBounds.width
       }
       const target = period?.getBoundingClientRect(), stageBounds = stage.getBoundingClientRect()
@@ -189,7 +195,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       const dotScaleX = connector ? gsap.quickSetter(connector, "scaleX") : () => undefined
       const dotScaleY = connector ? gsap.quickSetter(connector, "scaleY") : () => undefined
       const dotOpacity = connector ? gsap.quickSetter(connector, "opacity") : () => undefined
-      gsap.set(panel, { clipPath: "inset(0% 0% 0% 100%)" })
+      gsap.set(panel, { clipPath: "none" })
       lastClip = ""; lastBridging = ""; lastBridge = ""
       gsap.set(track, { x: 0 })
       if (heading) gsap.set(heading, { x: 0, opacity: 0 })
@@ -201,22 +207,23 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
         const distance = clock.progress * geometry.distance
         const intro = clamp(distance / geometry.intro)
         const travel = clamp((distance - geometry.intro) / (geometry.travel * 0.95 || 1))
-        // The clip only changes during the wipe in; once the panel is open it is left alone
-        const clip = `inset(0% 0% 0% ${100 * (1 - intro)}%)`
-        if (clip !== lastClip) { setClip(clip); lastClip = clip }
         setTrackX(intro < 1 ? geometry.width * 0.18 * (1 - intro) : -geometry.travel * travel)
         const headingProgress = clamp(intro / 0.8)
         setHeadingX(geometry.width * 0.09 * (1 - headingProgress))
         setHeadingOpacity(headingProgress)
         if (handoff) {
-          const t = intro, inverse = 1 - t
+          // The dot follows the scroll itself, not the smoothed clock: it leaves the story exactly when the opener's
+          // stage lets go and starts moving with Releases, read from where Releases is now (Safari's bars change the
+          // window height without a refresh). It rides on the story for the first stretch, then flies.
+          const handoff = clamp((geometry.above - (geometry.top - window.scrollY)) / geometry.intro)
+          const t = clamp((handoff - .14) / .86), inverse = 1 - t
           dotX(inverse ** 3 * geometry.startX + 3 * inverse ** 2 * t * (geometry.startX + geometry.width * .45) + 3 * inverse * t ** 2 * (geometry.targetX + geometry.width * .12) + t ** 3 * geometry.targetX)
-          dotY(inverse ** 3 * geometry.startY + 3 * inverse ** 2 * t * (geometry.startY + geometry.height * .08) + 3 * inverse * t ** 2 * (geometry.targetY + geometry.height * .23) + t ** 3 * geometry.targetY)
+          dotY(inverse ** 3 * geometry.startY + 3 * inverse ** 2 * t * (geometry.startY + geometry.height * .5) + 3 * inverse * t ** 2 * (geometry.targetY + geometry.height * .23) + t ** 3 * geometry.targetY)
           const scale = (geometry.startSize + (geometry.targetSize - geometry.startSize) * t) / 10
           dotScaleX(scale); dotScaleY(scale)
-          dotOpacity(intro > 0 && intro < 1 ? 1 : 0)
-          sourceOpacity(intro > 0 ? 0 : 1)
-          periodOpacity(intro >= 1 ? 1 : 0)
+          dotOpacity(handoff > 0 && t < 1 ? 1 : 0)
+          sourceOpacity(handoff > 0 ? 0 : 1)
+          periodOpacity(t >= 1 ? 1 : 0)
         }
         updateActive(travel)
         setRuler(travel)
@@ -228,20 +235,20 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       // A normalized clock keeps resize geometry independent of animation duration.
       const timeline = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
       trigger = ScrollTrigger.create({
-        trigger: section, animation: timeline, start: "top top", end: () => `+=${geometry.distance}`,
+        trigger: section, animation: timeline, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.distance}`,
         scrub: sectionScrub(), invalidateOnRefresh: true, onRefreshInit: measure, onRefresh: render,
-        onToggle: render,
+        onToggle: render, onUpdate: render,
       })
       // Only keyboard focus scrolls; a mouse press must not move the button out from under the cursor.
       const focusPanel = (event: FocusEvent) => {
         if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.distance < geometry.intro) {
-          window.scrollTo({ top: geometry.top + geometry.intro, behavior: "instant" })
+          window.scrollTo({ top: geometry.top, behavior: "instant" })
         }
       }
       panel.addEventListener("focusin", focusPanel)
       moveTo.current = index => {
         const offset = clamp(index / Math.max(1, cards.length - 1)) * geometry.travel
-        window.scrollTo({ top: geometry.top + geometry.intro + offset * 0.95, behavior: "instant" })
+        window.scrollTo({ top: geometry.top + offset * 0.95, behavior: "instant" })
       }
       revealFocus.current = index => {
         const distance = clock.progress * geometry.distance
@@ -249,7 +256,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
         const offset = Math.min(geometry.travel, Math.max(0, geometry.offsets[index] || 0))
         const left = (geometry.offsets[index] || 0) - travelled + geometry.gutter
         if (distance < geometry.intro || left < geometry.gutter - 1 || left + geometry.cardWidth > geometry.width - geometry.gutter + 1) {
-          window.scrollTo({ top: geometry.top + geometry.intro + offset * 0.95, behavior: "instant" })
+          window.scrollTo({ top: geometry.top + offset * 0.95, behavior: "instant" })
         }
       }
       timeline.progress(trigger.progress)
@@ -373,8 +380,9 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
           </footer>
           <p className={styles.notice} role="status">{notice || (copied ? "Release link copied." : "")}</p>
         </div>
-        <span className={styles.connector} ref={connectorRef} data-about-release-dot aria-hidden="true" />
       </div>
+      {/* Outside the clipped stage: while Releases arrives the dot starts on the story, above the stage's top edge */}
+      <span className={styles.connector} ref={connectorRef} data-about-release-dot aria-hidden="true" />
     </section>
     <dialog ref={dialogRef} className={styles.catalogue} aria-labelledby="cd-catalogue-title" onClose={() => setCatalogueOpen(false)}>
       <header className={styles.catalogueHeader}><div><p className={styles.kicker}>Collecting Dots Records</p><h2 id="cd-catalogue-title">THE CATALOGUE<span>.</span></h2></div><button onClick={closeCatalogue} aria-label="Close catalogue"><X size={24} /></button></header>

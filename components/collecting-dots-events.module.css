@@ -1,4 +1,4 @@
-.section { --paper: #e9e5dc; --orange: #fa553c; --ink: #101510; --gutter: 3.8vw; position: relative; z-index: 30; pointer-events: none; margin-top: -100svh; scroll-margin-top: -78svh; color: var(--paper); }
+.section { --paper: #e9e5dc; --orange: #fa553c; --ink: #101510; --gutter: 3.8vw; position: relative; z-index: 30; pointer-events: none; color: var(--paper); }
 .stage { --events-entry: 0; position: sticky; top: 0; height: 100svh; min-height: 520px; overflow: clip; isolation: isolate; pointer-events: none; }
 .dark { position: absolute; inset: 0; background: var(--ink); opacity: 0; }
 .photoLeft, .photoRight { position: absolute; inset: 0; opacity: 0; }

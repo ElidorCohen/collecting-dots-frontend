@@ -84,19 +84,24 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
     const tickets = Array.from(stage.querySelectorAll<HTMLElement>("[data-event-ticket]"))
     const cities = Array.from(stage.querySelectorAll<HTMLElement>("[data-event-city]"))
     const photos = Array.from(stage.querySelectorAll<HTMLElement>("[data-event-photo]"))
-    const geometry = { width: 1, height: 1, top: 0, intro: 1, step: 1, range: 1, sourceX: 0, sourceY: 0, sourceSize: 10, targetX: 0, targetY: 0, targetSize: 10, headerHeight: 80 }
+    const geometry = { width: 1, height: 1, top: 0, intro: 1, above: 1, step: 1, range: 1, sourceX: 0, sourceY: 0, sourceSize: 10, targetX: 0, targetY: 0, targetSize: 10, headerHeight: 80 }
     let disposed = false, refreshFrame = 0, reduced = false, lastActive = -1
     const measure = () => {
       geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
-      geometry.intro = geometry.height * .78; geometry.step = geometry.height * .72
+      // Events arrives with the page itself: it follows Artists in the normal flow, and its entrance runs while the
+      // browser scrolls it up over the Artists stage (the intro); then its stage pins. Nothing chases the finger.
+      geometry.above = source?.closest("section")?.querySelector<HTMLElement>("[data-artist-stage]")?.offsetHeight || geometry.height
+      geometry.intro = geometry.above; geometry.step = geometry.height * .72
       geometry.range = geometry.intro + Math.max(0, tickets.length - 1) * geometry.step + geometry.height * .16
-      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range}px`
+      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range - geometry.intro}px`
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       geometry.headerHeight = header?.offsetHeight || 80
       const origin = source?.getBoundingClientRect(), sourceStage = source?.closest("section")?.querySelector("[data-artist-stage]")?.getBoundingClientRect()
       const sourceHeading = source?.closest<HTMLElement>("[data-artist-heading]"), sourcePanel = source?.closest<HTMLElement>("[data-artist-panel]")
       geometry.sourceX = origin && sourceStage ? origin.left - sourceStage.left + origin.width / 2 - (sourceHeading ? Number(gsap.getProperty(sourceHeading, "x")) || 0 : 0) : geometry.width * .3
-      geometry.sourceY = origin && sourceStage ? origin.top - sourceStage.top + origin.height / 2 - (sourcePanel ? Number(gsap.getProperty(sourcePanel, "y")) || 0 : 0) : geometry.height * .2
+      // The flying dot lives on the section, directly below the Artists stage while Events arrives: its start is the
+      // ARTISTS period one Artists stage height up, so both move with the page and the dot never leaves it.
+      geometry.sourceY = (origin && sourceStage ? origin.top - sourceStage.top + origin.height / 2 - (sourcePanel ? Number(gsap.getProperty(sourcePanel, "y")) || 0 : 0) : geometry.height * .2) - geometry.above
       geometry.sourceSize = origin?.width || 10
       const target = period.getBoundingClientRect(), bounds = stage.getBoundingClientRect()
       geometry.targetX = target.left - bounds.left + target.width / 2
@@ -121,13 +126,11 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       const clock = { progress: 0 }
       gsap.set([left, right, dark, heading, footer, ...tickets, ...cities], { opacity: 0 })
       gsap.set(stage, { "--events-entry": 0 })
+      // The page itself brings the photographs in now; they no longer slide together from the sides
+      gsap.set([left, right], { x: 0, y: 0, rotation: 0, opacity: 1 }); gsap.set(dark, { opacity: 1 })
       gsap.set(connector, { x: 0, y: 0, scale: 1, opacity: 0 })
       gsap.set(period, { opacity: 0 })
-      const leftX = gsap.quickSetter(left, "x", "px"), rightX = gsap.quickSetter(right, "x", "px")
-      const leftY = gsap.quickSetter(left, "y", "px"), rightY = gsap.quickSetter(right, "y", "px")
-      const leftRotation = gsap.quickSetter(left, "rotation", "deg"), rightRotation = gsap.quickSetter(right, "rotation", "deg")
-      const leftOpacity = gsap.quickSetter(left, "opacity"), rightOpacity = gsap.quickSetter(right, "opacity")
-      const darkOpacity = gsap.quickSetter(dark, "opacity"), headingOpacity = gsap.quickSetter(heading, "opacity"), headingY = gsap.quickSetter(heading, "y", "px"), footerOpacity = gsap.quickSetter(footer, "opacity")
+      const headingOpacity = gsap.quickSetter(heading, "opacity"), headingY = gsap.quickSetter(heading, "y", "px"), footerOpacity = gsap.quickSetter(footer, "opacity")
       const photoOpacity = photos.map(photo => gsap.quickSetter(photo, "opacity"))
       const ticketSetters = tickets.map(ticket => ({ y: gsap.quickSetter(ticket, "y", "px"), scaleX: gsap.quickSetter(ticket, "scaleX"), scaleY: gsap.quickSetter(ticket, "scaleY"), rotate: gsap.quickSetter(ticket, "rotation", "deg"), opacity: gsap.quickSetter(ticket, "opacity") }))
       const citySetters = cities.map(city => ({ y: gsap.quickSetter(city, "y", "px"), opacity: gsap.quickSetter(city, "opacity") }))
@@ -136,11 +139,6 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       const render = () => {
         const distance = clock.progress * geometry.range, intro = clamp(distance / geometry.intro)
         const position = Math.min(Math.max(0, tickets.length - 1), Math.max(0, (distance - geometry.intro) / geometry.step))
-        const entry = clamp(intro / .92), remaining = 1 - entry
-        leftX(-geometry.width * .56 * remaining); rightX(geometry.width * .56 * remaining)
-        leftY(-geometry.height * .08 * remaining); rightY(geometry.height * .08 * remaining)
-        leftRotation(-4 * remaining); rightRotation(4 * remaining)
-        leftOpacity(clamp(intro / .15)); rightOpacity(clamp(intro / .15)); darkOpacity(clamp(intro / .55))
         headingOpacity(clamp((intro - .38) / .5)); headingY(24 * (1 - clamp((intro - .38) / .5)))
         footerOpacity(clamp((intro - .65) / .35))
         photos.forEach((photo, i) => photoOpacity[i](Math.max(0, 1 - Math.abs(position - Number(photo.dataset.eventPhoto)))))
@@ -153,29 +151,33 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
         citySetters.forEach((set, i) => { set.y((i - position) * 80 + (1 - intro) * 35); set.opacity(clamp(1 - Math.abs(i - position) * 2.5) * clamp((intro - .5) / .5)) })
         const selected = Math.min(Math.max(0, tickets.length - 1), Math.floor(position + .5))
         if (selected !== lastActive) { lastActive = selected; setActive(selected) }
-        const t = intro, inverse = 1 - t
+        // The dot follows the scroll itself, not the smoothed clock: it leaves the period exactly when the Artists
+        // stage lets go and starts moving with Events, read from where Events is now (Safari's bars change the
+        // window height without a refresh). It rides on the period for the first stretch, then flies.
+        const handoff = clamp((geometry.above - (geometry.top - window.scrollY)) / geometry.intro)
+        const t = clamp((handoff - .14) / .86), inverse = 1 - t
         dotX(inverse ** 3 * geometry.sourceX + 3 * inverse ** 2 * t * geometry.width * .68 + 3 * inverse * t ** 2 * geometry.width * .54 + t ** 3 * geometry.targetX)
-        dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * geometry.height * .48 + 3 * inverse * t ** 2 * geometry.height * .38 + t ** 3 * geometry.targetY)
-        const scale = (geometry.sourceSize + (geometry.targetSize - geometry.sourceSize) * intro) / 10
-        dotScaleX(scale); dotScaleY(scale); dotOpacity(intro > 0 && intro < 1 ? 1 : 0)
+        dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * (geometry.sourceY + geometry.height * .6) + 3 * inverse * t ** 2 * geometry.height * .38 + t ** 3 * geometry.targetY)
+        const scale = (geometry.sourceSize + (geometry.targetSize - geometry.sourceSize) * t) / 10
+        dotScaleX(scale); dotScaleY(scale); dotOpacity(handoff > 0 && t < 1 ? 1 : 0)
         // Artists owns the source's arrival opacity; use a separate handoff flag
         // so a late artist render cannot restore a second dot during departure.
-        if (source) source.dataset.eventDeparted = String(intro > 0)
-        periodOpacity(intro >= 1 ? 1 : 0)
+        if (source) source.dataset.eventDeparted = String(handoff > 0)
+        periodOpacity(t >= 1 ? 1 : 0)
         stage.style.setProperty("--events-entry", String(clamp(intro / .55)))
         stage.dataset.eventsReady = String(intro >= .99)
         stage.dataset.eventProgress = String(clock.progress); stage.dataset.eventPosition = String(position)
         if (header) header.dataset.eventBridge = String(intro > 0 && intro < 1)
       }
       const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
-      const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(),
-        onRefreshInit: measure, onRefresh: render, onToggle: render,
+      const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(),
+        onRefreshInit: measure, onRefresh: render, onToggle: render, onUpdate: render,
       })
-      ScrollTrigger.create({ trigger: section, start: () => geometry.top + geometry.intro * .9, end: () => `bottom top+=${geometry.headerHeight / 2}`,
+      ScrollTrigger.create({ trigger: section, start: () => geometry.top - geometry.intro * .1, end: () => `bottom top+=${geometry.headerHeight / 2}`,
         onToggle: self => { if (header) header.dataset.eventTone = self.isActive ? "dark" : "" },
         onRefresh: self => { if (header) header.dataset.eventTone = self.isActive ? "dark" : "" },
       })
-      moveTo.current = index => window.scrollTo({ top: geometry.top + geometry.intro + Math.max(0, Math.min(tickets.length - 1, index)) * geometry.step, behavior: "instant" })
+      moveTo.current = index => window.scrollTo({ top: geometry.top + Math.max(0, Math.min(tickets.length - 1, index)) * geometry.step, behavior: "instant" })
       const focus = (event: FocusEvent) => {
         if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) moveTo.current(0)
       }
@@ -224,8 +226,9 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
         </article>)}</div>
         {!featured.length && <div className={styles.empty} role="status">{loading ? "Gathering the programme…" : failed ? <>The programme is taking a moment.<button onClick={() => setLoadKey(value => value + 1)}>Try again</button></> : "The next gathering is taking shape. Check back for new dates."}</div>}
         <footer ref={footerRef} className={styles.footer}><p>From the collection.<br /><span>Into the crowd.</span></p><div className={styles.selectors} aria-label="Featured events">{featured.map((event, index) => <button key={event.id} aria-label={`Show ${event.city} event`} aria-pressed={current === index} onClick={() => moveTo.current(index)}><span>{String(index + 1).padStart(2, "0")}</span><i aria-hidden="true" /></button>)}</div><button className={styles.programmeButton} onClick={() => { setProgrammeTab(programme.upcoming.length ? "upcoming" : "past"); showProgramme() }} disabled={!events.length}>Full programme<span>({events.length})</span><ArrowUpRight size={18} /></button></footer>
-        <span className={styles.connector} ref={connectorRef} aria-hidden="true" data-events-connector />
       </div>
+      {/* Outside the clipped stage: while Events arrives the dot starts on the ARTISTS period, above the stage's top edge */}
+      <span className={styles.connector} ref={connectorRef} aria-hidden="true" data-events-connector />
     </section>
     <dialog className={styles.programme} ref={dialogRef} aria-labelledby="cd-events-programme-title" onClose={() => setProgrammeOpen(false)}>
       <header className={styles.programmeHeader}><div><p className={styles.kicker}>Collecting Dots Records</p><h2 id="cd-events-programme-title" ref={programmeTitleRef} tabIndex={-1}>{detail ? "THE GATHERING." : "THE PROGRAMME."}</h2></div><button onClick={() => dialogRef.current?.close()} aria-label="Close event programme" autoFocus><X size={24} /></button></header>

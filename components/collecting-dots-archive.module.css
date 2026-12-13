@@ -1,4 +1,4 @@
-.section { --paper: #e9e5dc; --ink: #111510; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 40; margin-top: -100svh; scroll-margin-top: -96svh; color: var(--paper); pointer-events: none; }
+.section { --paper: #e9e5dc; --ink: #111510; --orange: #fa553c; --gutter: 3.8vw; position: relative; z-index: 40; color: var(--paper); pointer-events: none; }
 .stage { --archive-entry: 0; position: sticky; top: 0; height: 100svh; min-height: 560px; overflow: clip; isolation: isolate; }
 .matte { position: absolute; inset: 0; background: #111310; opacity: var(--archive-entry); }
 .matte::after { position: absolute; content: ''; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), #d5ddce08 calc(25% - 1px) 25%); }

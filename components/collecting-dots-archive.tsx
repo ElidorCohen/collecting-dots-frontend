@@ -70,12 +70,15 @@ export default function CollectingDotsArchive() {
     if (!section || !stage || !bridge || !heading || !content || !footer || !frame || !light || !connector) return
     const header = document.querySelector<HTMLElement>("[data-story-header]")
     const source = document.querySelector<HTMLElement>("[data-event-handoff-dot]")
-    const geometry = { width: 1, height: 1, top: 0, range: 1, intro: 1, left: 0, right: 0, bottom: 0, frameTop: 0, sourceX: 0, sourceY: 0, sourceSize: 10, targetX: 0, targetY: 0, targetSize: 6 }
+    const geometry = { width: 1, height: 1, top: 0, range: 1, intro: 1, above: 1, left: 0, right: 0, bottom: 0, frameTop: 0, sourceX: 0, sourceY: 0, sourceSize: 10, targetX: 0, targetY: 0, targetSize: 6 }
     let reduced = false, disposed = false, refreshFrame = 0
     const measure = () => {
       geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
-      geometry.intro = geometry.height * .96; geometry.range = geometry.intro + geometry.height * .12
-      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range}px`
+      // Archive arrives with the page itself: it follows Events in the normal flow, and its entrance runs while the
+      // browser scrolls it up over the Events stage (the intro); then its stage pins. Nothing chases the finger.
+      geometry.above = source?.closest<HTMLElement>("[data-event-stage]")?.offsetHeight || geometry.height
+      geometry.intro = geometry.above; geometry.range = geometry.intro + geometry.height * .12
+      section.style.height = reduced ? "auto" : `${geometry.height + geometry.range - geometry.intro}px`
       geometry.top = section.getBoundingClientRect().top + window.scrollY
       const bounds = stage.getBoundingClientRect(), target = frame.getBoundingClientRect(), lamp = light.getBoundingClientRect()
       geometry.left = target.left - bounds.left; geometry.right = bounds.right - target.right
@@ -85,7 +88,9 @@ export default function CollectingDotsArchive() {
       const origin = source?.getBoundingClientRect(), eventStage = source?.closest<HTMLElement>("[data-event-stage]")
       const eventBounds = eventStage?.getBoundingClientRect(), eventHeading = source?.closest<HTMLElement>("[data-event-heading]")
       geometry.sourceX = origin && eventBounds ? origin.left - eventBounds.left + origin.width / 2 : geometry.width * .25
-      geometry.sourceY = origin && eventBounds ? origin.top - eventBounds.top + origin.height / 2 - (eventHeading ? Number(gsap.getProperty(eventHeading, "y")) || 0 : 0) : geometry.height * .2
+      // The flying dot lives on the section, directly below the Events stage while Archive arrives: its start is the
+      // EVENTS period one Events stage height up, so both move with the page and the dot never leaves it.
+      geometry.sourceY = (origin && eventBounds ? origin.top - eventBounds.top + origin.height / 2 - (eventHeading ? Number(gsap.getProperty(eventHeading, "y")) || 0 : 0) : geometry.height * .2) - geometry.above
       geometry.sourceSize = origin?.width || 10
       const photo = eventStage?.querySelector<HTMLImageElement>("[data-event-photo]:last-child img")
       if (photo && bridgeImageRef.current) {
@@ -110,31 +115,35 @@ export default function CollectingDotsArchive() {
         const dotScaleX = gsap.quickSetter(connector, "scaleX"), dotScaleY = gsap.quickSetter(connector, "scaleY"), lightOpacity = gsap.quickSetter(light, "opacity")
         const render = () => {
           const intro = clamp(clock.progress * geometry.range / geometry.intro), collapse = smooth(intro / .82)
-          stage.style.setProperty("--archive-entry", String(clamp(intro / .32)))
+          stage.style.setProperty("--archive-entry", "1")
           bridgeClip(`inset(${geometry.frameTop * collapse}px ${geometry.right * collapse}px ${geometry.bottom * collapse}px ${geometry.left * collapse}px)`)
-          // The opening image fades in over the last event (it used to switch on in one frame), then out into the archive
-          bridgeOpacity(smooth(clamp(intro / .22)) * (1 - clamp((intro - .62) / .3)))
+          // The page rises carrying the last event's photo, which folds into the screen and fades into the archive
+          bridgeOpacity(1 - clamp((intro - .62) / .3))
           const text = clamp((intro - .28) / .42)
           headingOpacity(text); headingY(22 * (1 - text))
           contentOpacity(clamp((intro - .52) / .4)); footerOpacity(clamp((intro - .72) / .28))
-          const t = clamp(intro / .92), inverse = 1 - t
+          // The dot follows the scroll itself, not the smoothed clock: it leaves the period exactly when the Events
+          // stage lets go and starts moving with Archive, read from where Archive is now (Safari's bars change the
+          // window height without a refresh). It rides on the period for the first stretch, then flies.
+          const handoff = clamp((geometry.above - (geometry.top - window.scrollY)) / geometry.intro)
+          const t = clamp((handoff - .14) / .78), inverse = 1 - t
           dotX(inverse ** 3 * geometry.sourceX + 3 * inverse ** 2 * t * geometry.width * .5 + 3 * inverse * t ** 2 * geometry.width * .18 + t ** 3 * geometry.targetX)
-          dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * geometry.height * .34 + 3 * inverse * t ** 2 * geometry.height * .4 + t ** 3 * geometry.targetY)
+          dotY(inverse ** 3 * geometry.sourceY + 3 * inverse ** 2 * t * (geometry.sourceY + geometry.height * .45) + 3 * inverse * t ** 2 * geometry.height * .4 + t ** 3 * geometry.targetY)
           const scale = (geometry.sourceSize + (geometry.targetSize - geometry.sourceSize) * t) / 10
-          dotScaleX(scale); dotScaleY(scale); dotOpacity(t > 0 && t < 1 ? 1 : 0); lightOpacity(t >= 1 ? 1 : 0)
-          if (source) source.dataset.archiveDeparted = String(intro > 0)
+          dotScaleX(scale); dotScaleY(scale); dotOpacity(handoff > 0 && t < 1 ? 1 : 0); lightOpacity(t >= 1 ? 1 : 0)
+          if (source) source.dataset.archiveDeparted = String(handoff > 0)
           stage.dataset.archiveReady = String(intro >= .99)
           stage.dataset.archiveProgress = String(clock.progress)
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, ease: "none", paused: true, onUpdate: render })
-        const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render })
-        enterArchive.current = () => window.scrollTo({ top: geometry.top + geometry.intro, behavior: "instant" })
+        const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: render, onToggle: render, onUpdate: render })
+        enterArchive.current = () => window.scrollTo({ top: geometry.top, behavior: "instant" })
         const focus = (event: FocusEvent) => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible") && clock.progress * geometry.range < geometry.intro) enterArchive.current() }
         stage.addEventListener("focusin", focus)
         animation.progress(trigger.progress); render()
         context.add(() => () => stage.removeEventListener("focusin", focus))
       }
-      ScrollTrigger.create({ trigger: section, start: () => geometry.top + geometry.intro * .3, end: "bottom top+=40",
+      ScrollTrigger.create({ trigger: section, start: () => reduced ? geometry.top : geometry.top - geometry.intro * .7, end: "bottom top+=40",
         onToggle: self => { if (header) header.dataset.archiveTone = self.isActive ? "dark" : "" },
         onRefresh: self => { if (header) header.dataset.archiveTone = self.isActive ? "dark" : "" },
       })
@@ -194,8 +203,9 @@ export default function CollectingDotsArchive() {
           <div className={styles.index}><p className={styles.indexLabel}>Select a recording<span>01 — {String(featured.length).padStart(2, "0")}</span></p><div className={styles.recordings} aria-label="Featured recordings">{featured.map((video, index) => <button key={video.id} aria-pressed={selected?.id === video.id} aria-label={`Select ${video.title}`} onClick={() => setSelectedId(video.id)}><span className={styles.recordNumber}>{String(index + 1).padStart(2, "0")}</span><span className={styles.miniature}>{poster(video, true)}</span><span className={styles.recordTitle}>{video.artist}<span>{video.chapter}</span><small>{video.location}</small></span><ArrowUpRight size={17} /></button>)}</div></div>
         </div>
         <footer className={styles.footer} ref={footerRef}><p>The moments pass.<br /><span>The music stays.</span></p><div className={styles.feedStatus} role="status">{refreshing ? "Updating the collection…" : saved ? <>Saved selection<button onClick={() => setLoadKey(value => value + 1)}>Refresh</button></> : "From our YouTube channel"}</div><button onClick={() => { setQuery(""); setMode("library") }}>All recordings<span>({videos.length})</span><ArrowUpRight size={17} /></button></footer>
-        <span className={styles.connector} ref={connectorRef} aria-hidden="true" data-archive-connector />
       </div>
+      {/* Outside the clipped stage: while Archive arrives the dot starts on the EVENTS period, above the stage's top edge */}
+      <span className={styles.connector} ref={connectorRef} aria-hidden="true" data-archive-connector />
     </section>
     <dialog ref={dialogRef} className={styles.dialog} aria-labelledby="cd-archive-dialog-title" onClose={() => { setMode(null); setPlaying(null) }}>
       <header className={styles.dialogHeader}><div><p className={styles.kicker}>Collecting Dots Records</p><h2 id="cd-archive-dialog-title" ref={dialogTitleRef} tabIndex={-1}>{mode === "player" && playing ? playing.artist : "THE RECORDINGS"}</h2></div><button onClick={() => dialogRef.current?.close()} aria-label="Close media archive" autoFocus><X size={24} /></button></header>
