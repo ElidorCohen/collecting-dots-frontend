@@ -5,6 +5,7 @@ import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { dotFlight } from "@/lib/dot-flight"
+import { cancelRefresh, refreshSections } from "@/lib/refresh-sections"
 import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Search, X } from "lucide-react"
 import { fetchLabelArtists, type LabelArtist } from "@/lib/artists"
@@ -344,9 +345,8 @@ export default function CollectingDotsArtists() {
     probe.style.cssText = "position:absolute;top:0;left:0;width:0;height:100svh;visibility:hidden;pointer-events:none"
     section.append(probe)
     const geometry = { width: 1, height: 1, range: 1, intro: 1, travel: 0, fullTravel: 0, columns: 1, lag: 0, view: 1, top: 0, above: 1, sourceSize: 10, sourceX: 0, sourceY: 0, targetX: 0, targetY: 0, targetSize: 10, headerHeight: 80 }
-    let disposed = false, frame = 0, reduced = false, native = false
+    let disposed = false, reduced = false, native = false
     let cards: HTMLElement[] = [], tops: number[] = [], heights: number[] = [], lagged: ((value: number) => void)[] = []
-    let renderCurrent: () => void = () => undefined
     const measure = () => {
       geometry.width = stage.clientWidth
       probe.style.height = "100svh"; geometry.height = native ? probe.offsetHeight : stage.clientHeight
@@ -435,7 +435,6 @@ export default function CollectingDotsArtists() {
         gsap.set(panel, { clipPath: "none" })
         gsap.set(connector, { opacity: 0 })
         gsap.set(cards, { y: 0 })
-        renderCurrent = () => undefined
         moveGallery.current = direction => window.scrollBy({ top: direction * geometry.height * .7, behavior: "instant" })
         tone()
         setRange({ start: 0, end: cards.length, atStart: true, atEnd: true })
@@ -488,7 +487,6 @@ export default function CollectingDotsArtists() {
         }
         const scrolled = () => { if (!counting) counting = requestAnimationFrame(count) }
         window.addEventListener("scroll", scrolled, { passive: true })
-        renderCurrent = () => { render(); count() }
         const animation = gsap.to(clock, { progress: 1, duration: 1, ease: "none", paused: true, onUpdate: render })
         const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.intro}`, scrub: artistScrub(), animation,
           onRefreshInit: measure, onRefresh: () => { flight.refresh(); render(); count() }, onUpdate: flight.update,
@@ -532,7 +530,6 @@ export default function CollectingDotsArtists() {
         lagged.forEach(set => set(lag))
         updateRange(travelled, progress)
       }
-      renderCurrent = render
       const animation = gsap.to(clock, { progress: 1, duration: 1, ease: "none", paused: true, onUpdate: render })
       const trigger = ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.above}`, end: () => `+=${geometry.range}`, scrub: artistScrub(), animation,
         onRefreshInit: measure, onRefresh: () => { flight.refresh(); render() }, onUpdate: flight.update,
@@ -554,19 +551,39 @@ export default function CollectingDotsArtists() {
       return () => panel.removeEventListener("focusin", focus)
     })
     const schedule = () => {
-      if (frame || disposed) return
-      frame = requestAnimationFrame(() => { frame = 0; if (!disposed) { measure(); ScrollTrigger.refresh(); renderCurrent() } })
+      if (!disposed) refreshSections(measure)
     }
     const observer = new ResizeObserver(schedule)
     observer.observe(stage); observer.observe(heading); observer.observe(track)
     void document.fonts.ready.then(schedule)
     return () => {
-      disposed = true; cancelAnimationFrame(frame); observer.disconnect(); media.revert(); probe.remove()
+      disposed = true; cancelRefresh(measure); observer.disconnect(); media.revert(); probe.remove()
       section.style.removeProperty("height")
       moveGallery.current = () => undefined
       if (header) { delete header.dataset.artistTone; delete header.dataset.artistBridge }
     }
   }, { scope: sectionRef, dependencies: [artists], revertOnUpdate: true })
+
+  // The counter changes while the cards scroll by; the cards themselves only change with the list
+  const wall = useMemo(() => <>{shown.map(artist => <li key={artist.id} className={styles.artistCard} data-artist-card>
+              <Portrait artist={artist} onOpen={openArtist} />
+              <div className={styles.cardCaption}><span className={styles.cardNumber}>{String(artists.indexOf(artist) + 1).padStart(2, "0")}</span><h3>{artist.name}</h3><ArrowUpRight size={17} aria-hidden="true" /></div>
+            </li>)}
+            {/* The wall ends on a card that opens the whole roster */}
+            {showMore && <li className={`${styles.artistCard} ${styles.moreCard}`} data-artist-card>
+              <button className={styles.moreButton} onClick={openRoster} aria-haspopup="dialog" aria-label={`View all ${artists.length} artists`}>
+                <span className={styles.moreMosaic} aria-hidden="true">{artists.slice(WALL_MOST, WALL_MOST + 9).map(artist => <img key={artist.id} src={artist.image} alt="" loading="lazy" decoding="async" />)}</span>
+                <span className={styles.moreText}>
+                  <span className={styles.moreKicker}>The roster</span>
+                  <span className={styles.moreTitle}>View all<br />artists<i>.</i></span>
+                  <span className={styles.moreCount}>{artists.length} artists<ArrowUpRight size={16} /></span>
+                </span>
+              </button>
+              <div className={styles.cardCaption}><span className={styles.cardNumber}>A–Z</span><h3>All Artists</h3><ArrowUpRight size={17} aria-hidden="true" /></div>
+            </li>}</>,
+  // shown and searching follow from the artists and the query
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [artists, query])
 
   return <>
     <section id="artists" ref={sectionRef} className={styles.section} aria-labelledby="cd-artists-title" aria-describedby="cd-artists-instructions" aria-busy={loading}>
@@ -583,22 +600,7 @@ export default function CollectingDotsArtists() {
           </div>
           </div>
           <div className={styles.gallery} ref={portraitEntryRef}>
-            <div className={styles.galleryViewport} ref={galleryViewportRef}><ul ref={trackRef} className={styles.roster} data-limited={!searching} aria-label="Label artists">{shown.map(artist => <li key={artist.id} className={styles.artistCard} data-artist-card>
-              <Portrait artist={artist} onOpen={openArtist} />
-              <div className={styles.cardCaption}><span className={styles.cardNumber}>{String(artists.indexOf(artist) + 1).padStart(2, "0")}</span><h3>{artist.name}</h3><ArrowUpRight size={17} aria-hidden="true" /></div>
-            </li>)}
-            {/* The wall ends on a card that opens the whole roster */}
-            {showMore && <li className={`${styles.artistCard} ${styles.moreCard}`} data-artist-card>
-              <button className={styles.moreButton} onClick={openRoster} aria-haspopup="dialog" aria-label={`View all ${artists.length} artists`}>
-                <span className={styles.moreMosaic} aria-hidden="true">{artists.slice(WALL_MOST, WALL_MOST + 9).map(artist => <img key={artist.id} src={artist.image} alt="" loading="lazy" decoding="async" />)}</span>
-                <span className={styles.moreText}>
-                  <span className={styles.moreKicker}>The roster</span>
-                  <span className={styles.moreTitle}>View all<br />artists<i>.</i></span>
-                  <span className={styles.moreCount}>{artists.length} artists<ArrowUpRight size={16} /></span>
-                </span>
-              </button>
-              <div className={styles.cardCaption}><span className={styles.cardNumber}>A–Z</span><h3>All Artists</h3><ArrowUpRight size={17} aria-hidden="true" /></div>
-            </li>}</ul></div>
+            <div className={styles.galleryViewport} ref={galleryViewportRef}><ul ref={trackRef} className={styles.roster} data-limited={!searching} aria-label="Label artists">{wall}</ul></div>
             {loading && <p className={styles.empty} role="status">Gathering the artists…</p>}
             {!loading && !failed && !filtered.length && <p className={styles.empty} role="status">No artists found. Try another name.</p>}
             {!loading && failed && <p className={styles.empty} role="status">The roster is taking a moment. <button onClick={() => setLoadKey(value => value + 1)}>Try again</button></p>}
@@ -624,7 +626,7 @@ export default function CollectingDotsArtists() {
         <span className={styles.rosterCount} role="status">{rosterCount} {rosterCount === 1 ? "artist" : "artists"} · A–Z</span>
       </div>
       </div>
-      <div className={styles.rosterGroups}>{groups.map(([letter, list]) => <div key={letter} className={styles.rosterGroup} data-roster-letter={letter} role="group" aria-label={letter}>
+      <div className={styles.rosterGroups}>{rosterOpen && groups.map(([letter, list]) => <div key={letter} className={styles.rosterGroup} data-roster-letter={letter} role="group" aria-label={letter}>
         <p className={styles.rosterLetter} aria-hidden="true">{letter}</p>
         <ul>{list.map(artist => <li key={artist.id}><button onClick={event => openArtist(artist, event.currentTarget)} aria-haspopup="dialog">
           <span className={styles.rosterAvatar} data-portrait-frame>{artist.image ? <img src={artist.image} alt="" loading="lazy" decoding="async" width={48} height={64} /> : <span>{artist.name.slice(0, 2)}</span>}</span>

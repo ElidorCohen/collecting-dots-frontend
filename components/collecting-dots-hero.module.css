@@ -5,7 +5,7 @@
 .header[data-artist-tone="light"] { color: #20221d !important; --brand-invert: 1 !important; background: none; mix-blend-mode: normal; }
 .header[data-artist-bridge="true"] { color: #fff !important; --brand-invert: 0 !important; background: none; mix-blend-mode: difference; }
 .header[data-event-tone="dark"] { color: #e9e5dc !important; --brand-invert: 0 !important; --header-wash: .38 !important; background: linear-gradient(rgb(11 12 11 / .38), transparent); mix-blend-mode: normal; }
-.header[data-event-bridge="true"] { color: #fff !important; --brand-invert: 0 !important; background: none; mix-blend-mode: difference; }
+.header[data-event-bridge="true"], .header[data-event-bridge="opening"] { color: #fff !important; --brand-invert: 0 !important; background: none; mix-blend-mode: difference; }
 .header[data-archive-tone="dark"] { color: #e9e5dc !important; --brand-invert: 0 !important; --header-wash: .38 !important; background: linear-gradient(rgb(11 12 11 / .38), transparent); mix-blend-mode: normal; }
 .header[data-merch-tone="light"] { color: #182219 !important; --brand-invert: 1 !important; --header-wash: 0 !important; background: none; mix-blend-mode: normal; }
 /* Phones: no blend-mode header while the sections hand over. Blending a fixed bar with content that is
@@ -13,6 +13,9 @@
    dark throughout; the others pass over light sections and keep the blend. */
 @media (hover: none), (pointer: coarse) {
   .header[data-release-bridge="true"], .header[data-artist-bridge="true"] { mix-blend-mode: normal; }
+  /* The Events doors: dark letters while the light artists panel still shows, light ones once the dark closes in */
+  .header[data-event-bridge="true"], .header[data-event-bridge="opening"] { mix-blend-mode: normal; transition: color .2s; }
+  .header[data-event-bridge="opening"] { color: #20221d !important; --brand-invert: 1 !important; }
   /* Without the blend, the header turns dark itself once the light artists panel reaches it */
   .header[data-artist-bridge="true"][data-artist-tone="light"] { color: #20221d !important; --brand-invert: 1 !important; }
 }
@@ -65,16 +68,17 @@
 .seed { z-index: 4; background: var(--ember); pointer-events: none; }
 .maskDefinitions { position: absolute; width: 0; height: 0; pointer-events: none; }
 .footage { position: absolute; z-index: 5; inset: 0; opacity: var(--footage-opacity); clip-path: var(--reveal-mask); }
-.stage[data-revealing="true"] .footage { will-change: clip-path; }
+.stage[data-footage="windows"] .footage { will-change: clip-path; }
+.stage[data-footage="open"] .footage { clip-path: none; }
+.stage[data-footage="closed"] .footage { visibility: hidden; }
 .poster, .film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .poster img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .film { opacity: 0; }
 .film[data-visible="true"] { opacity: 1; }
-.liquid { position: absolute; z-index: 5; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.liquid { position: absolute; z-index: 5; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; visibility: hidden; }
+.stage[data-revealing="true"] .liquid { visibility: visible; }
 .filmShade { position: absolute; z-index: 6; inset: 0; background: linear-gradient(180deg, transparent 45%, #0002 62%, #000a 100%); opacity: var(--film-shade); pointer-events: none; }
-.knockout { position: absolute; z-index: 7; inset: 0; visibility: hidden; opacity: 0; pointer-events: none; }
-.knockout svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.knockout text { font-family: var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; }
+.knockout { position: absolute; z-index: 7; inset: 0; width: 100%; height: 100%; visibility: hidden; opacity: 0; pointer-events: none; font-family: var(--font-bn-bobbie-sans), sans-serif; }
 .caption { position: absolute; z-index: 7; inset: 0; pointer-events: none; }
 .caption p { position: absolute; left: 3.8vw; bottom: 13%; margin: 0; font: 400 clamp(48px, 7.2vw, 136px)/.94 var(--font-bn-bobbie-sans), sans-serif; letter-spacing: -.045em; }
 .beat0 { opacity: var(--beat-0); transform: translate3d(0, var(--beat-y-0, 28px), 0); }
@@ -94,17 +98,21 @@
 .skip:hover svg { transform: translateY(3px); } }
 .stage[data-skip="false"] .skip { opacity: 0; visibility: hidden; }
 .play { position: absolute; z-index: 8; right: 3.8vw; bottom: 30px; display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--paper); font: 12px var(--font-label), sans-serif; text-transform: uppercase; letter-spacing: .03em; cursor: pointer; transition: opacity .35s, visibility .35s; }
-.play i { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--ember); color: #fff; animation: playPulse 2.4s ease-out infinite; }
+.play i { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--ember); color: #fff; position: relative; }
+/* The pulse is a disc behind the button that only scales and fades, so it never repaints the film under it */
+.play i::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 50%; background: rgb(250 85 60 / .55); animation: playPulse 2.4s ease-out infinite; }
 .play i svg:first-child { margin-left: 2px; }
 .play [data-when="playing"] { display: none; }
 .stage[data-play="playing"] .play [data-when="ready"] { display: none; }
 .stage[data-play="playing"] .play [data-when="playing"] { display: inline; }
-.stage[data-play="playing"] .play i { animation: none; background: rgb(11 12 11 / .55); box-shadow: inset 0 0 0 1px rgb(241 238 231 / .4); }
+.stage[data-play="playing"] .play i::before { display: none; }
+.stage[data-play="playing"] .play i { background: rgb(11 12 11 / .55); box-shadow: inset 0 0 0 1px rgb(241 238 231 / .4); }
 /* The film behind it can be bright: the label keeps a soft shadow to stay readable */
 .play > span { text-shadow: 0 1px 10px rgb(0 0 0 / .55); }
 .stage[data-tone="light"] .play > span { color: #20221d; text-shadow: none; }
 .stage:not([data-play="ready"]):not([data-play="playing"]) .play { opacity: 0; visibility: hidden; }
-@keyframes playPulse { 0% { box-shadow: 0 0 0 0 rgb(250 85 60 / .55); } 70%, 100% { box-shadow: 0 0 0 14px rgb(250 85 60 / 0); } }
+@keyframes playPulse { 0% { transform: scale(1); opacity: 1; } 70%, 100% { transform: scale(1.62); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .play i::before { animation: none; opacity: 0; } }
 @media (hover: hover) and (pointer: fine) {
 .play:hover i { transform: scale(1.06); } }
 .skipVeil { position: absolute; z-index: 30; inset: 0; background: #e9e5dc; visibility: hidden; opacity: 0; pointer-events: none; }

@@ -5,6 +5,7 @@ import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { dotFlight } from "@/lib/dot-flight"
+import { cancelRefresh, refreshSections } from "@/lib/refresh-sections"
 import { sectionScrub } from "@/lib/scroll-feel"
 import { overlapPrevious, releasePrevious } from "@/lib/section-overlap"
 import { ArrowLeft, ArrowUpRight, X } from "lucide-react"
@@ -14,6 +15,8 @@ import styles from "./collecting-dots-events.module.css"
 
 gsap.registerPlugin(useGSAP, ScrollTrigger)
 const clamp = gsap.utils.clamp(0, 1)
+// How long the last event stays on its own, in stage heights, before the archive starts to open over it
+const EVENT_REST = .8
 
 export default function CollectingDotsEvents({ mock = false }: { mock?: boolean }) {
   const sectionRef = useRef<HTMLElement>(null)
@@ -23,6 +26,7 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
   const connectorRef = useRef<HTMLSpanElement>(null)
   const leftRef = useRef<HTMLDivElement>(null)
   const rightRef = useRef<HTMLDivElement>(null)
+  const shadeRef = useRef<HTMLDivElement>(null)
   const darkRef = useRef<HTMLDivElement>(null)
   const footerRef = useRef<HTMLElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -78,19 +82,20 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
 
   useGSAP(() => {
     const section = sectionRef.current, stage = stageRef.current, heading = headingRef.current
-    const left = leftRef.current, right = rightRef.current, dark = darkRef.current, footer = footerRef.current
+    const shade = shadeRef.current, left = leftRef.current, right = rightRef.current, dark = darkRef.current, footer = footerRef.current
     const period = periodRef.current, connector = connectorRef.current
-    if (!section || !stage || !heading || !left || !right || !dark || !footer || !period || !connector) return
+    if (!section || !stage || !shade || !heading || !left || !right || !dark || !footer || !period || !connector) return
     const header = document.querySelector<HTMLElement>("[data-story-header]")
     const source = document.querySelector<HTMLElement>("[data-artist-handoff-dot]")
     const tickets = Array.from(stage.querySelectorAll<HTMLElement>("[data-event-ticket]"))
     const cities = Array.from(stage.querySelectorAll<HTMLElement>("[data-event-city]"))
     const photos = Array.from(stage.querySelectorAll<HTMLElement>("[data-event-photo]"))
+    const empty = Array.from(stage.querySelectorAll<HTMLElement>("[data-event-empty]"))
     const artists = source?.closest<HTMLElement>("section")
     const geometry = { width: 1, height: 1, top: 0, intro: 1, above: 1, step: 1, range: 1, sourceX: 0, sourceY: 0, sourceSize: 10, targetX: 0, targetY: 0, targetSize: 10, headerHeight: 80 }
     // The dot flies while the doors close: over the intro, from the moment the Events stage pins
     const flightGeometry = { ...geometry }
-    let disposed = false, refreshFrame = 0, reduced = false, lastActive = -1
+    let disposed = false, reduced = false, lastActive = -1
     const measure = () => {
       geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
       // Events plays its entrance over a still Artists stage (lib/section-overlap): the two photographs close
@@ -101,7 +106,7 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       const artistStage = artists?.querySelector<HTMLElement>("[data-artist-stage]")
       geometry.above = Number(artistStage?.dataset.holdAbove) || artistStage?.offsetHeight || geometry.height
       geometry.intro = geometry.height * .78; geometry.step = geometry.height * .72
-      geometry.range = geometry.intro + Math.max(0, tickets.length - 1) * geometry.step + geometry.height * .16
+      geometry.range = geometry.intro + Math.max(0, tickets.length - 1) * geometry.step + geometry.height * EVENT_REST
       // Plus the hold Archive asks for, so this stage stays pinned while Archive opens over it
       section.style.height = reduced ? "auto" : `calc(${geometry.height + geometry.range}px + var(--next-hold, 0px))`
       if (reduced) releasePrevious(section, artists)
@@ -127,7 +132,7 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       reduced = Boolean(context.conditions?.reduced); setReducedMode(reduced); measure()
       if (reduced) {
         gsap.set(connector, { opacity: 0 })
-        gsap.set(stage, { "--events-entry": 1 })
+        gsap.set([shade, ...empty], { opacity: 1 })
         gsap.set(photos, { opacity: (_, element) => Number(element.dataset.eventPhoto) === 0 ? 1 : 0 })
         moveTo.current = index => tickets[index]?.scrollIntoView({ block: "center", behavior: "instant" })
         ScrollTrigger.create({ trigger: section, start: () => `top top+=${geometry.headerHeight / 2}`, end: "bottom top",
@@ -138,11 +143,12 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       }
       const clock = { progress: 0 }
       gsap.set([left, right, dark, heading, footer, ...tickets, ...cities], { opacity: 0 })
-      gsap.set(stage, { "--events-entry": 0 })
+      gsap.set([shade, ...empty], { opacity: 0 })
       const leftX = gsap.quickSetter(left, "x", "px"), rightX = gsap.quickSetter(right, "x", "px")
       const leftY = gsap.quickSetter(left, "y", "px"), rightY = gsap.quickSetter(right, "y", "px")
       const leftRotation = gsap.quickSetter(left, "rotation", "deg"), rightRotation = gsap.quickSetter(right, "rotation", "deg")
       const leftOpacity = gsap.quickSetter(left, "opacity"), rightOpacity = gsap.quickSetter(right, "opacity"), darkOpacity = gsap.quickSetter(dark, "opacity")
+      const shadeOpacity = gsap.quickSetter(shade, "opacity"), emptyOpacity = empty.length ? gsap.quickSetter(empty, "opacity") : undefined
       const headingOpacity = gsap.quickSetter(heading, "opacity"), headingY = gsap.quickSetter(heading, "y", "px"), footerOpacity = gsap.quickSetter(footer, "opacity")
       const photoOpacity = photos.map(photo => gsap.quickSetter(photo, "opacity"))
       const ticketSetters = tickets.map(ticket => ({ y: gsap.quickSetter(ticket, "y", "px"), scaleX: gsap.quickSetter(ticket, "scaleX"), scaleY: gsap.quickSetter(ticket, "scaleY"), rotate: gsap.quickSetter(ticket, "rotation", "deg"), opacity: gsap.quickSetter(ticket, "opacity") }))
@@ -170,10 +176,13 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
         citySetters.forEach((set, i) => { set.y((i - position) * 80 + (1 - intro) * 35); set.opacity(clamp(1 - Math.abs(i - position) * 2.5) * clamp((intro - .5) / .5)) })
         const selected = Math.min(Math.max(0, tickets.length - 1), Math.floor(position + .5))
         if (selected !== lastActive) { lastActive = selected; setActive(selected) }
-        stage.style.setProperty("--events-entry", String(clamp(intro / .55)))
-        stage.dataset.eventsReady = String(intro >= .99)
-        stage.dataset.eventProgress = String(clock.progress); stage.dataset.eventPosition = String(position)
-        if (header) header.dataset.eventBridge = String(intro > 0 && intro < 1)
+        shadeOpacity(clamp(intro / .55))
+        emptyOpacity?.(clamp(intro / .55))
+        // Attributes only when they change: each one makes the browser look at the whole stage's styles again
+        const ready = String(intro >= .99)
+        if (stage.dataset.eventsReady !== ready) stage.dataset.eventsReady = ready
+        const bridge = intro > 0 && intro < 1 ? intro < .3 ? "opening" : "true" : "false"
+        if (header && header.dataset.eventBridge !== bridge) header.dataset.eventBridge = bridge
       }
       const animation = gsap.to(clock, { progress: 1, duration: 1, paused: true, ease: "none", onUpdate: render })
       const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(),
@@ -192,14 +201,13 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       return () => stage.removeEventListener("focusin", focus)
     })
     const schedule = () => {
-      if (disposed || refreshFrame) return
-      refreshFrame = requestAnimationFrame(() => { refreshFrame = 0; if (!disposed) { measure(); ScrollTrigger.refresh() } })
+      if (!disposed) refreshSections(measure)
     }
     const observer = new ResizeObserver(schedule)
     observer.observe(stage); observer.observe(heading)
     void document.fonts.ready.then(schedule)
     return () => {
-      disposed = true; cancelAnimationFrame(refreshFrame); observer.disconnect(); media.revert(); section.style.removeProperty("height"); releasePrevious(section, artists)
+      disposed = true; cancelRefresh(measure); observer.disconnect(); media.revert(); section.style.removeProperty("height"); releasePrevious(section, artists)
       moveTo.current = () => undefined
       if (header) { delete header.dataset.eventBridge; delete header.dataset.eventTone }
     }
@@ -246,7 +254,7 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
         <div className={styles.dark} ref={darkRef} />
         <div className={styles.photoLeft} ref={leftRef} aria-hidden="true">{photographs()}</div>
         <div className={styles.photoRight} ref={rightRef} aria-hidden="true">{photographs()}</div>
-        <div className={styles.shade} />
+        <div className={styles.shade} ref={shadeRef} />
         <div className={styles.heading} ref={headingRef} data-event-heading><div><p className={styles.kicker}>The gathering</p><h2 id="cd-events-title">EVENTS<span ref={periodRef} data-event-handoff-dot aria-hidden="true">.</span></h2></div>{mocked && <p className={styles.mockNotice}>Mock events<span>Design preview</span></p>}</div>
         <div className={styles.cities} aria-hidden="true">{featured.map(event => <div key={event.id} className={styles.city} data-event-city data-long={!event.city.includes(" ") && event.city.length > 8}><p>{event.country}</p><span>{event.city}</span></div>)}</div>
         <div className={styles.ticketStack}>{featured.map((event, index) => <article key={event.id} className={styles.ticket} data-event-ticket aria-hidden={!reducedMode && current !== index} inert={!reducedMode && current !== index} style={{ zIndex: featured.length - index }}>
@@ -256,7 +264,7 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
           <button className={styles.detailsButton} onClick={() => showProgramme(event)}>Event details<ArrowUpRight size={18} /></button>
           <div className={styles.ticketStub}><span>{event.city}</span><i aria-hidden="true" /><span>{event.mock ? "PREVIEW" : "COLLECTING DOTS"}</span></div>
         </article>)}</div>
-        {!featured.length && <div className={styles.empty} role="status">{loading ? "Gathering the programme…" : failed ? <>The programme is taking a moment.<button onClick={() => setLoadKey(value => value + 1)}>Try again</button></> : "The next gathering is taking shape. Check back for new dates."}</div>}
+        {!featured.length && <div className={styles.empty} role="status" data-event-empty>{loading ? "Gathering the programme…" : failed ? <>The programme is taking a moment.<button onClick={() => setLoadKey(value => value + 1)}>Try again</button></> : "The next gathering is taking shape. Check back for new dates."}</div>}
         <footer ref={footerRef} className={styles.footer}><p>From the collection.<br /><span>Into the crowd.</span></p><div className={styles.selectors} aria-label="Featured events">{featured.map((event, index) => <button key={event.id} aria-label={`Show ${event.city} event`} aria-pressed={current === index} onClick={() => moveTo.current(index)}><span>{String(index + 1).padStart(2, "0")}</span><i aria-hidden="true" /></button>)}</div><button className={styles.programmeButton} onClick={() => { setProgrammeTab(programme.upcoming.length ? "upcoming" : "past"); showProgramme() }} disabled={!events.length}>Full programme<span>({events.length})</span><ArrowUpRight size={18} /></button></footer>
       </div>
       <span className={styles.connector} ref={connectorRef} aria-hidden="true" data-events-connector />

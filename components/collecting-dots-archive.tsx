@@ -5,6 +5,7 @@ import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { dotFlight } from "@/lib/dot-flight"
+import { cancelRefresh, refreshSections } from "@/lib/refresh-sections"
 import { sectionScrub } from "@/lib/scroll-feel"
 import { overlapPrevious, releasePrevious } from "@/lib/section-overlap"
 import { ArrowLeft, ArrowUpRight, Play, Search, X } from "lucide-react"
@@ -24,7 +25,7 @@ function thumbnailFallback(event: SyntheticEvent<HTMLImageElement>) {
 
 export default function CollectingDotsArchive() {
   const sectionRef = useRef<HTMLElement>(null), stageRef = useRef<HTMLDivElement>(null)
-  const bridgeRef = useRef<HTMLDivElement>(null), bridgeImageRef = useRef<HTMLImageElement>(null)
+  const matteRef = useRef<HTMLDivElement>(null), bridgeRef = useRef<HTMLDivElement>(null), bridgeImageRef = useRef<HTMLImageElement>(null)
   const headingRef = useRef<HTMLDivElement>(null), contentRef = useRef<HTMLDivElement>(null), footerRef = useRef<HTMLElement>(null)
   const frameRef = useRef<HTMLButtonElement>(null), lightRef = useRef<HTMLSpanElement>(null), connectorRef = useRef<HTMLSpanElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null), dialogTitleRef = useRef<HTMLHeadingElement>(null)
@@ -66,17 +67,17 @@ export default function CollectingDotsArchive() {
   useEffect(() => { if (open) dialogTitleRef.current?.focus({ preventScroll: true }) }, [mode, open, playing?.id])
 
   useGSAP(() => {
-    const section = sectionRef.current, stage = stageRef.current, bridge = bridgeRef.current
+    const section = sectionRef.current, stage = stageRef.current, bridge = bridgeRef.current, matte = matteRef.current
     const heading = headingRef.current, content = contentRef.current, footer = footerRef.current
     const frame = frameRef.current, light = lightRef.current, connector = connectorRef.current
-    if (!section || !stage || !bridge || !heading || !content || !footer || !frame || !light || !connector) return
+    if (!section || !stage || !bridge || !matte || !heading || !content || !footer || !frame || !light || !connector) return
     const header = document.querySelector<HTMLElement>("[data-story-header]")
     const source = document.querySelector<HTMLElement>("[data-event-handoff-dot]")
     const events = source?.closest<HTMLElement>("section")
     const geometry = { width: 1, height: 1, top: 0, range: 1, intro: 1, above: 1, left: 0, right: 0, bottom: 0, frameTop: 0, sourceX: 0, sourceY: 0, sourceSize: 10, targetX: 0, targetY: 0, targetSize: 6 }
     // The dot flies while Archive opens, from the moment its stage pins over the still Events stage
     const flightGeometry = { ...geometry }
-    let reduced = false, disposed = false, refreshFrame = 0
+    let reduced = false, disposed = false
     const measure = () => {
       geometry.width = stage.clientWidth; geometry.height = stage.clientHeight
       // Archive opens over a still Events stage (lib/section-overlap): the last event's photograph fades in over
@@ -113,6 +114,7 @@ export default function CollectingDotsArchive() {
         enterArchive.current = () => undefined
       } else {
         const clock = { progress: 0 }
+        const matteOpacity = gsap.quickSetter(matte, "opacity")
         const bridgeOpacity = gsap.quickSetter(bridge, "opacity"), bridgeClip = gsap.quickSetter(bridge, "clipPath")
         const headingOpacity = gsap.quickSetter(heading, "opacity"), headingY = gsap.quickSetter(heading, "y", "px")
         const contentOpacity = gsap.quickSetter(content, "opacity"), footerOpacity = gsap.quickSetter(footer, "opacity")
@@ -120,15 +122,15 @@ export default function CollectingDotsArchive() {
         context.add(() => flight.dispose)
         const render = () => {
           const intro = clamp(clock.progress * geometry.range / geometry.intro), collapse = smooth(intro / .82)
-          stage.style.setProperty("--archive-entry", String(clamp(intro / .32)))
+          matteOpacity(clamp(intro / .32))
           bridgeClip(`inset(${geometry.frameTop * collapse}px ${geometry.right * collapse}px ${geometry.bottom * collapse}px ${geometry.left * collapse}px)`)
           // The last event's photograph fades in over the event itself, folds into the frame, then out into the archive
           bridgeOpacity(smooth(clamp(intro / .22)) * (1 - clamp((intro - .62) / .3)))
           const text = clamp((intro - .28) / .42)
           headingOpacity(text); headingY(22 * (1 - text))
           contentOpacity(clamp((intro - .52) / .4)); footerOpacity(clamp((intro - .72) / .28))
-          stage.dataset.archiveReady = String(intro >= .99)
-          stage.dataset.archiveProgress = String(clock.progress)
+          const ready = String(intro >= .99)
+          if (stage.dataset.archiveReady !== ready) stage.dataset.archiveReady = ready
         }
         const animation = gsap.to(clock, { progress: 1, duration: 1, ease: "none", paused: true, onUpdate: render })
         const trigger = ScrollTrigger.create({ trigger: section, start: "top top", end: () => `+=${geometry.range}`, animation, scrub: sectionScrub(), onRefreshInit: measure, onRefresh: () => { flight.refresh(); render() }, onUpdate: flight.update })
@@ -143,11 +145,11 @@ export default function CollectingDotsArchive() {
         onRefresh: self => { if (header) header.dataset.archiveTone = self.isActive ? "dark" : "" },
       })
     })
-    const schedule = () => { if (disposed || refreshFrame) return; refreshFrame = requestAnimationFrame(() => { refreshFrame = 0; if (!disposed) { measure(); ScrollTrigger.refresh() } }) }
+    const schedule = () => { if (!disposed) refreshSections(measure) }
     const observer = new ResizeObserver(schedule); observer.observe(stage); observer.observe(frame)
     void document.fonts.ready.then(schedule)
     return () => {
-      disposed = true; cancelAnimationFrame(refreshFrame); observer.disconnect(); media.revert(); section.style.removeProperty("height"); releasePrevious(section, events)
+      disposed = true; cancelRefresh(measure); observer.disconnect(); media.revert(); section.style.removeProperty("height"); releasePrevious(section, events)
       enterArchive.current = () => undefined
       if (header) delete header.dataset.archiveTone
     }
@@ -186,7 +188,7 @@ export default function CollectingDotsArchive() {
   return <>
     <section id="sets" ref={sectionRef} className={styles.section} aria-labelledby="cd-archive-title">
       <div ref={stageRef} className={styles.stage} data-archive-stage>
-        <div className={styles.matte} />
+        <div className={styles.matte} ref={matteRef} />
         <div className={styles.bridge} ref={bridgeRef} aria-hidden="true"><img ref={bridgeImageRef} src="/media/events/cape-dusk-2048.webp" alt="" loading="lazy" width="2048" height="3072" /></div>
         <div className={styles.heading} ref={headingRef}><div><p className={styles.kicker}>The recordings</p><h2 id="cd-archive-title" aria-label="Collecting Dots Media Archive">MEDIA ARCHIVE<span className={styles.titleDot} aria-hidden="true">.</span></h2></div><p className={styles.introduction}>Live sets from<br />the DOT family.</p></div>
         <div className={styles.content} ref={contentRef}>

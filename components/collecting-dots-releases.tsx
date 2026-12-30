@@ -5,6 +5,7 @@ import { useGSAP } from "@gsap/react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { dotFlight } from "@/lib/dot-flight"
+import { cancelRefresh, refreshSections } from "@/lib/refresh-sections"
 import { sectionScrub } from "@/lib/scroll-feel"
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Pause, Play, Search, Share2, X } from "lucide-react"
 import { fetchLabelReleases, sharedLabelReleases, selectFeaturedReleases, LABEL_PLAYLIST, type LabelRelease } from "@/lib/releases"
@@ -122,7 +123,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
     const source = document.querySelector<HTMLElement>("[data-story-handoff-dot]")
     const geometry = { sourceX: 0, sourceY: 0, sourceSize: 7, targetX: 0, targetY: 0, targetSize: 10, width: 1, height: 1, travel: 0, intro: 1, above: 1, distance: 1, top: 0, offsets: [] as number[], cardWidth: 1, gutter: 24 }
     let trigger: ScrollTrigger | undefined
-    let frame = 0, disposed = false, reduced = false, lastActive = -1
+    let disposed = false, reduced = false, lastActive = -1
     // The progress ruler is set directly: a custom property on the stage restyled every card each frame
     const ruler = panel.querySelector<HTMLElement>("[data-release-ruler] > span")
     const setRuler = ruler ? gsap.quickSetter(ruler, "scaleX") : () => undefined
@@ -238,18 +239,14 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       render()
       return () => { trigger = undefined; panel.removeEventListener("focusin", focusPanel); if (header) delete header.dataset.releaseBridge }
     })
-    const refresh = () => {
-      frame = 0
-      if (!disposed) { measure(); ScrollTrigger.refresh() }
-    }
-    const schedule = () => { if (!disposed && !frame) frame = requestAnimationFrame(refresh) }
+    const schedule = () => { if (!disposed) refreshSections(measure) }
     const observer = new ResizeObserver(schedule)
     observer.observe(stage)
     observer.observe(track)
     void document.fonts.ready.then(schedule)
     return () => {
       disposed = true
-      cancelAnimationFrame(frame)
+      cancelRefresh(measure)
       observer.disconnect()
       media.revert()
       section.style.removeProperty("height")
@@ -323,6 +320,10 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
     </article>
   }
 
+  // Built only while the catalogue is open: the rail's counter changes mid-scroll, and every change used to
+  // go through all of the label's records again
+  const catalogueCards = catalogueOpen ? catalogue.map((release, index) => record(release, index, false)) : null
+
   return <>
     <section id="releases" ref={sectionRef} className={styles.section} aria-labelledby="cd-releases-title" aria-describedby="cd-release-instructions" aria-busy={loading}>
       <div ref={stageRef} className={styles.stage} data-release-stage>
@@ -337,8 +338,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
               <button className={styles.crateCard} onClick={openCatalogue} aria-label={`View all ${releases.length} releases`}>
                 <span className={styles.crateText}>
                   <span className={styles.crateKicker}>Collecting Dots Records</span>
-                  <span className={styles.crateTitle}>View all<br />releases<i>.</i></span>
-                  <span className={styles.crateArrow}><ArrowUpRight size={18} /></span>
+                  <span className={styles.crateTitle}>View all<br />releases</span>
                 </span>
               </button>
             </article>}</div>
@@ -360,7 +360,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
     <dialog ref={dialogRef} className={styles.catalogue} aria-labelledby="cd-catalogue-title" onClose={() => setCatalogueOpen(false)}>
       <header className={styles.catalogueHeader}><div><p className={styles.kicker}>Collecting Dots Records</p><h2 id="cd-catalogue-title">THE CATALOGUE<span>.</span></h2></div><button onClick={closeCatalogue} aria-label="Close catalogue"><X size={24} /></button></header>
       <div className={styles.catalogueTools}><label className={styles.search}><Search size={18} aria-hidden="true" /><span className={styles.srOnly}>Search releases or artists</span><input type="search" placeholder="Search a release or artist" value={query} onChange={event => setQuery(event.target.value)} /></label><span role="status">{catalogue.length} {catalogue.length === 1 ? "track" : "tracks"} · Newest first</span></div>
-      <div className={styles.catalogueGrid}>{catalogue.map((release, index) => record(release, index, false))}</div>
+      <div className={styles.catalogueGrid}>{catalogueCards}</div>
       {!catalogue.length && <p className={styles.emptySearch}>No releases found. Try a different title or artist.</p>}
       <a className={styles.catalogueSpotify} href={LABEL_PLAYLIST} target="_blank" rel="noopener noreferrer">Open the complete playlist on Spotify <ArrowUpRight size={16} /></a>
     </dialog>

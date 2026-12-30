@@ -8,7 +8,8 @@ export const MAX_DROPS = 12
 
 export type LiquidReveal = {
   /** drops: [x, y, radius] triples in CSS pixels from the top-left of the canvas. */
-  render: (drops: Float32Array, time: number, source: TexImageSource & { width?: number }) => void
+  /** version: for a canvas source, a number that changes with its picture. An unchanged one is not uploaded again. */
+  render: (drops: Float32Array, time: number, source: TexImageSource & { width?: number }, version?: number) => void
   clear: () => void
   /** The GPU dropped the context (memory pressure): the caller falls back to the plain reveal. */
   isLost: () => boolean
@@ -138,12 +139,12 @@ export function createLiquidReveal(canvas: HTMLCanvasElement): LiquidReveal | nu
   resize()
 
   return {
-    render(drops, time, source) {
+    render(drops, time, source, version) {
       if (lost) return
       // A paused video only needs a fresh upload once it shows a different frame;
       // mid-seek it keeps the last one rather than uploading a stale copy every scroll.
-      const videoFrame = source instanceof HTMLVideoElement ? `${source.currentSrc}|${source.currentTime}|${source.videoWidth}` : ""
-      if (uploaded !== source || source instanceof HTMLCanvasElement || (videoFrame !== uploadedFrame && !(source as HTMLVideoElement).seeking)) {
+      const videoFrame = source instanceof HTMLVideoElement ? `${source.currentSrc}|${source.currentTime}|${source.videoWidth}` : version === undefined ? "" : String(version)
+      if (uploaded !== source || (source instanceof HTMLCanvasElement && version === undefined) || (videoFrame !== uploadedFrame && !(source as HTMLVideoElement).seeking)) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
         // A first upload made mid-seek is retried once the seek lands.
         uploaded = source; uploadedFrame = (source as HTMLVideoElement).seeking ? "" : videoFrame

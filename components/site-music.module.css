@@ -67,8 +67,10 @@
 
 /* Sound is blocked until the first tap: the play button pulses and the label says so */
 .dock[data-waiting="true"] .state { color: #fa553c; }
-.dock[data-waiting="true"] .play { animation: pulse 2.4s ease-out infinite; }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgb(250 85 60 / .55); } 70%, 100% { box-shadow: 0 0 0 11px rgb(250 85 60 / 0); } }
+/* A disc behind the button that only scales and fades: a growing shadow would repaint the glass on every frame */
+.play { position: relative; }
+.dock[data-waiting="true"] .play::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 50%; background: rgb(250 85 60 / .55); animation: pulse 2.4s ease-out infinite; }
+@keyframes pulse { 0% { transform: scale(1); opacity: 1; } 70%, 100% { transform: scale(1.6); opacity: 0; } }
 
 @media (max-width: 899px) {
   .dock { --h: 52px; width: min(360px, calc(100vw - 20px)); gap: 10px; padding-inline: 8px; border-radius: 20px 20px 0 0; }
@@ -77,5 +79,5 @@
 @media (prefers-reduced-motion: reduce) {
   .dock { animation: none; }
   .bars i { animation: none; transform: scaleY(.7); }
-  .dock[data-waiting="true"] .play { animation: none; }
+  .dock[data-waiting="true"] .play::before { animation: none; opacity: 0; }
 }

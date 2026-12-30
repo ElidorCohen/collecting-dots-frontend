@@ -29,10 +29,24 @@ export default function LiquidGlassFrame({ className, reveal, revealFocus, child
       glass = createLiquidGlass(canvas, { base, revealSrc: reveal, revealFocus })
       if (!glass) canvas.hidden = true
     }
-    const visibility = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { start(); visibility.disconnect() }
+    // With a mouse the liquid is made ready as the photo nears the screen. On touch it only answers a tap, and
+    // building it takes long enough to stall a scroll, so it waits until the page rests with the photo in view.
+    const touch = !window.matchMedia(FINE_POINTER).matches
+    let quiet = 0
+    const settled = () => {
+      window.clearTimeout(quiet)
+      quiet = window.setTimeout(() => {
+        const box = frame.getBoundingClientRect()
+        if (box.bottom < 0 || box.top > window.innerHeight || getComputedStyle(frame).visibility === "hidden") return
+        window.removeEventListener("scroll", settled)
+        start()
+      }, 700)
+    }
+    const visibility = touch ? null : new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { start(); visibility?.disconnect() }
     }, { rootMargin: "300px" })
-    visibility.observe(frame)
+    visibility?.observe(frame)
+    if (touch) { window.addEventListener("scroll", settled, { passive: true }); settled() }
     const resize = new ResizeObserver(() => glass?.resize())
     resize.observe(frame)
 
@@ -79,7 +93,8 @@ export default function LiquidGlassFrame({ className, reveal, revealFocus, child
     frame.addEventListener("pointerleave", leave)
     frame.addEventListener("pointerdown", down)
     return () => {
-      visibility.disconnect()
+      visibility?.disconnect()
+      window.clearTimeout(quiet); window.removeEventListener("scroll", settled)
       resize.disconnect()
       frame.removeEventListener("pointerenter", enter)
       frame.removeEventListener("pointermove", move)

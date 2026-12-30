@@ -5,6 +5,7 @@ import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 import { useGSAP } from "@gsap/react"
 import { ArrowDown, ArrowUpRight, Pause, Play, RotateCcw } from "lucide-react"
+import { createKnockoutWords, type KnockoutWord } from "@/lib/knockout-words"
 import { createLiquidReveal, MAX_DROPS } from "@/lib/liquid-reveal"
 import { createScrollFrames } from "@/lib/scroll-frames"
 import { createScrollVideo } from "@/lib/scroll-video"
@@ -57,6 +58,8 @@ const WORD_FILM_SHOTS = [
 const FILM_SPAN = 1.75
 const filmSpanFor = (splitWords: boolean) => splitWords ? FILM_SPAN * WORD_FILM_STRETCH : FILM_SPAN
 // Where the cut film skips footage (between two shots that are not neighbours in the source)
+const FILM_SKIPS = FILM_SHOTS.slice(1).flatMap((shot, index) => shot.from - FILM_SHOTS[index].to > 1
+  ? [[FILM_SHOTS[index].to + 1, shot.from - 1] as const] : [])
 const FILM_CUTS = FILM_SHOTS.slice(1).flatMap((shot, index) => shot.from - FILM_SHOTS[index].to > 1
   ? [(shot.from + FILM_SHOTS[index].to) / 2 / (PHONE_FRAME_COUNT - 1)] : [])
 /** Film clock (0-1) to a position in the source film (0-1), shot by shot */
@@ -110,8 +113,7 @@ const CHAPTERS = [
 // Every caption is cut out of darkness so the crowd plays inside the letters.
 // ARE dives into the upright stem of its E, whose middle sits 29% across the letter (measured in bnBobbieSans);
 // EVERYWHERE. dives into its full stop, so the opener ends inside a dot.
-type KnockoutZoom = { letter: string; stem?: number }
-const KNOCKOUTS: { lines: string[]; zoom?: KnockoutZoom; outline?: boolean }[] = [
+const KNOCKOUTS: KnockoutWord[] = [
   { lines: ["DOTS"] },
   { lines: ["ARE"], zoom: { letter: "E", stem: .29 } },
   { lines: ["EVERYWHERE."], zoom: { letter: "." } },
@@ -166,7 +168,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   const dotsRef = useRef<HTMLDivElement>(null)
   const revealRef = useRef<SVGPathElement>(null)
   const liquidRef = useRef<HTMLCanvasElement>(null)
-  const knockoutRefs = useRef<(HTMLDivElement | null)[]>([])
+  const knockoutRef = useRef<HTMLCanvasElement>(null)
   const chaptersRef = useRef<HTMLElement>(null)
   const skipRef = useRef<HTMLButtonElement>(null)
   const skipVeilRef = useRef<HTMLDivElement>(null)
@@ -184,7 +186,6 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
   const [motionError, setMotionError] = useState(false)
   const [filmError, setFilmError] = useState(false)
   const revealId = `cd-hand-reveal-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
-  const knockoutId = `cd-knockout-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
   const chapters = (continueStory ? CHAPTERS : CHAPTERS.slice(0, 3)).filter(chapter => portraitIntro || chapter.start >= JOURNEY.film)
 
   useGSAP(() => {
@@ -212,16 +213,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     // WebGL droplets replace the rounded windows; without WebGL the windows remain.
     const liquid = liquidCanvas && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? createLiquidReveal(liquidCanvas) : null
     const drops = new Float32Array(MAX_DROPS * 3)
-    const knockouts = knockoutSet.map(({ lines, zoom }, index) => {
-      const layer = knockoutRefs.current[index]
-      const svg = layer?.querySelector("svg"), word = layer?.querySelector<SVGGElement>("[data-knockout-word]")
-      const text = layer?.querySelector<SVGTextElement>("[data-knockout-text]"), probe = layer?.querySelector<SVGTextElement>("[data-knockout-probe]")
-      const outline = layer?.querySelector<SVGGElement>("[data-knockout-outline]")
-      if (!layer || !svg || !word || !text || !probe) return null
-      // The zoom is written by hand: a cached SVG origin kept stale offsets across re-measures.
-      return { layer, svg, word, text, probe, outline, outlineText: outline?.querySelector("text") ?? null, zoom, letter: zoom ? lines.join("").indexOf(zoom.letter) : -1, view: { scale: 1, x: 0, y: 0, pan: 0, cx: 0, cy: 0 }, last: "" }
-    })
-    const inkCanvas = document.createElement("canvas").getContext("2d")
+    const knockoutCanvas = knockoutRef.current
+    const knockouts = knockoutCanvas ? createKnockoutWords(knockoutCanvas, knockoutSet) : null
     const chapterRail = chaptersRef.current
     const chapterButtons = Array.from(chapterRail?.querySelectorAll<HTMLButtonElement>("[data-chapter]") ?? [])
     let textCues: { start: number; duration: number }[] = []
@@ -229,6 +222,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     let disposed = false
     let refreshFrame = 0
     let trigger: ScrollTrigger | undefined
+    let lastWidth = 0
     let renderCurrent: () => void = () => undefined
     // True while ScrollTrigger re-measures: renders then are not where the page is
     let refreshing = false
@@ -239,7 +233,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     const frameUrl = (folder: string) => (index: number) => `${folder}/f${String(index + 1).padStart(3, "0")}.webp`
     type Scrubber = ReturnType<typeof createScrollVideo>
     // Phone framing draws still frames on a canvas, everything else seeks the video; only the one in use loads
-    const pair = (video: Scrubber, frames: Scrubber | null) => {
+    const pair = (video: Scrubber, frames: ReturnType<typeof createScrollFrames> | null) => {
       const usesFrames = () => !!frames && phoneFraming.matches
       return {
         usesFrames,
@@ -250,6 +244,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         preload: () => usesFrames() ? frames!.preload() : video.preload(),
         reload: () => usesFrames() ? frames!.reload() : video.reload(),
         refreshSource: () => { video.refreshSource(); frames?.refreshSource() },
+        version: () => frames?.version() ?? 0,
         dispose: () => { video.dispose(); frames?.dispose() },
       }
     }
@@ -260,6 +255,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       onError: () => setMotionError(true),
     }), portraitIntro && portraitCanvas ? createScrollFrames(portraitCanvas, {
       count: PORTRAIT_FRAME_COUNT,
+      size: { width: 900, height: 1200 },
       url: frameUrl(PORTRAIT_FRAMES),
       // The first scrolls turn OMRI's head and gather the dots at his hand (about four seconds): those frames
       // arrive one by one right after the first pass, before the rest of the film gets finer
@@ -280,6 +276,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     const filmCanvas = filmCanvasRef.current
     const filmScrubber = pair(videoScrubber, smoothFirstShot && filmCanvas ? createScrollFrames(filmCanvas, {
       count: PHONE_FRAME_COUNT,
+      size: { width: 608, height: 1080 },
+      skips: FILM_SKIPS,
       url: frameUrl(PHONE_FRAMES),
       smoothing: touchSmoothing,
       cuts: FILM_CUTS,
@@ -313,67 +311,29 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       else window.addEventListener("load", schedulePreload, { once: true })
     }
 
-    const applyKnockoutZoom = () => knockouts.forEach(knockout => {
-      if (!knockout) return
-      const { scale, x, y, pan, cx, cy } = knockout.view
-      // pan carries the aimed letter toward the middle of the screen as the camera dives into it
-      const transform = `translate(${x + (cx - x) * pan} ${y + (cy - y) * pan}) scale(${scale}) translate(${-x} ${-y})`
-      if (transform !== knockout.last) {
-        knockout.word.setAttribute("transform", knockout.last = transform)
-        knockout.outline?.setAttribute("transform", transform)
-      }
-    })
-    // Fit each knockout word to the stage (one line, or stacked on phones) and aim its zoom.
-    // Only the hidden probe is reset for measuring, so a failed measurement leaves the visible word where it was.
-    function measureKnockout() {
-      const width = stage!.clientWidth, height = stage!.clientHeight, stacked = phoneFraming.matches
-      knockouts.forEach(knockout => {
-        if (!knockout) return
-        const { svg, text, probe, zoom, letter, view } = knockout
-        try {
-          probe.setAttribute("font-size", "100"); probe.setAttribute("x", "0"); probe.setAttribute("y", "0")
-          probe.querySelectorAll("tspan").forEach(line => { line.removeAttribute("x"); line.removeAttribute("y") })
-          // Not laid out yet: fonts or the next resize will measure again.
-          if (!probe.getNumberOfChars()) return
-          const natural = probe.getComputedTextLength()
-          // Stacked lines centre on their visible glyphs, ignoring the joining space.
-          const lines = Array.from(probe.querySelectorAll("tspan"))
-          const lineWidths = stacked ? lines.map(line => line.getSubStringLength(0, line.textContent!.trimEnd().length)) : []
-          if (!natural || lineWidths.some(lineWidth => !lineWidth)) return
-          // A sentence over two lines may run wider than a single word
-          const size = stacked ? Math.min(width * (lines.length > 1 ? .9 : .8) / Math.max(...lineWidths) * 100, height * .3) : Math.min(width * .86 / natural * 100, height * .42)
-          const lineHeight = size * .88, middle = (lines.length - 1) / 2
-          svg.setAttribute("viewBox", `0 0 ${width} ${height}`)
-          view.cx = width / 2; view.cy = height / 2
-          for (const node of [probe, text, ...(knockout.outlineText ? [knockout.outlineText] : [])]) {
-            node.setAttribute("font-size", String(size))
-            node.setAttribute("x", stacked ? "0" : String((width - natural * size / 100) / 2))
-            node.setAttribute("y", stacked ? "0" : String(height / 2 + size * .34))
-            node.querySelectorAll("tspan").forEach((line, index) => {
-              if (!stacked) { line.removeAttribute("x"); line.removeAttribute("y"); return }
-              line.setAttribute("x", String((width - lineWidths[index] * size / 100) / 2))
-              line.setAttribute("y", String(height / 2 + (index - middle) * lineHeight + size * .34))
-            })
-          }
-          if (!zoom || letter < 0) return
-          const glyph = probe.getExtentOfChar(letter)
-          if (zoom.stem !== undefined) { view.x = glyph.x + glyph.width * zoom.stem; view.y = glyph.y + glyph.height * .62 }
-          else if (inkCanvas) {
-            // Aim at the ink of the glyph itself (a full stop sits low in its box).
-            const style = getComputedStyle(probe)
-            inkCanvas.font = `${style.fontWeight} ${size}px ${style.fontFamily}`
-            const ink = inkCanvas.measureText(zoom.letter)
-            let line = 0
-            for (let count = 0; line < lines.length - 1 && count + lines[line].textContent!.length <= letter; line++) count += lines[line].textContent!.length
-            const baseline = stacked ? Number(lines[line].getAttribute("y")) : height / 2 + size * .34
-            view.x = glyph.x + (ink.actualBoundingBoxRight - ink.actualBoundingBoxLeft) / 2
-            view.y = baseline - (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2
-          }
-        } catch {
-          // Keep the last good layout; the next layout change measures again.
-        }
-      })
-      applyKnockoutZoom()
+    // The label film's dives end in the middle of the screen, not out at the letter's side
+    const drawKnockouts = () => knockouts?.draw(smoothFirstShot)
+    // The chapter rail keeps to the same middle as the words
+    const alignRail = () => { if (chapterRail && knockouts) chapterRail.style.translate = `0 ${(knockouts.centre.y - geometry.height / 2).toFixed(1)}px` }
+    // The words stand in the middle of what the visitor sees. On phones the stage is one small screen tall (the
+    // browser's bar shown); once the bar slides away the screen is taller, and the words glide to its new middle.
+    const knockoutMiddle = () => {
+      const stageHeight = stage.clientHeight
+      if (!phoneFraming.matches || (window.visualViewport?.scale ?? 1) > 1.01) return stageHeight / 2
+      return Math.max(stageHeight, Math.min(window.innerHeight, stageHeight * 1.3)) / 2
+    }
+    const measureKnockout = () => {
+      if (!knockouts) return
+      knockouts.measure(stage.clientWidth, stage.clientHeight, phoneFraming.matches)
+      gsap.killTweensOf(knockouts.centre)
+      knockouts.centre.y = knockoutMiddle()
+      alignRail()
+      drawKnockouts()
+    }
+    const recentre = () => {
+      if (!knockouts || stage.clientWidth !== lastWidth) return // a new width measures everything again
+      const y = knockoutMiddle()
+      if (Math.abs(y - knockouts.centre.y) > .5) gsap.to(knockouts.centre, { y, duration: .35, ease: "power2.out", overwrite: true, onUpdate: () => { drawKnockouts(); alignRail() } })
     }
     // All layout reads happen on layout changes, never in the scroll renderer.
     const geometry = { width: 1, height: 1, frameX: 0, frameY: 0, frameWidth: 1, frameHeight: 1, originX: 0, originY: 0, seedRadius: 4, headerHeight: 90, range: 1, phone: false }
@@ -393,6 +353,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         seedRadius: periodBounds.width / 2, headerHeight: header?.offsetHeight ?? 90,
         range: Math.max(1, section.offsetHeight - stage.clientHeight), phone: phoneFraming.matches,
       })
+      lastWidth = geometry.width
       liquid?.resize()
       measureKnockout()
       // Schedule whole phrases only after the moving film clears their bounds.
@@ -449,6 +410,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       let lastPath = ""
       let lastControls = ""
       let lastReveal = ""
+      let lastFootage = ""
       let lastChapter = -1
       let lastTone = ""
       let lastSkip = ""
@@ -469,7 +431,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         const controlsState = String(progress > (reduced ? 0.3 : JOURNEY.controls) && (!continueStory || progress < 1.06))
         if (lastControls !== controlsState) { stage.dataset.controls = lastControls = controlsState }
         stage.dataset.journeyProgress = String(progress)
-        applyKnockoutZoom()
+        drawKnockouts()
         let chapter = 0
         chapters.forEach(({ start }, index) => {
           if (progress >= start) chapter = index
@@ -582,9 +544,12 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           dots.forEach(dot => { dot.style.opacity = "0" })
           dotsHidden = true
         }
-        if (source) liquid?.render(drops, progress * 6, source)
+        if (source) liquid?.render(drops, progress * 6, source, source === filmCanvas ? filmScrubber.version() : undefined)
         else liquid?.clear()
         if (stage.dataset.seedReady !== String(!reduced)) stage.dataset.seedReady = String(!reduced)
+        // An empty or a full window needs no clip: cutting the film out through an SVG shape on every frame is slow
+        const footageState = reduced || progress >= JOURNEY.film ? "open" : path === "M0 0Z" ? "closed" : "windows"
+        if (footageState !== lastFootage) stage.dataset.footage = lastFootage = footageState
         if (path !== lastPath) { revealRef.current?.setAttribute("d", path); lastPath = path }
         const onScreen = trigger ? window.scrollY < trigger.end + height : progress < 1
         // Loading follows where the page really is: a refresh briefly renders the timeline at its end, which used
@@ -615,7 +580,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       timeline.fromTo(clock, { film: 0 }, { film: 1, duration: reduced ? 0.73 : 0.34, ease: "none" }, filmStart)
       timeline.fromTo(intro, { opacity: 1 }, { opacity: 0, duration: reduced ? 0.05 : 0.14 }, reduced ? 0.2 : 0.065)
       if (!reduced) timeline.fromTo(intro, { x: 0, y: 0 }, { x: () => -geometry.width * 0.045, y: () => -geometry.height * 0.025, duration: 0.18 }, 0.04)
-      timeline.fromTo(portrait, { opacity: 1 }, { opacity: 0, duration: reduced ? 0.04 : 0.085 }, reduced ? 0.23 : 0.565)
+      timeline.fromTo(portrait, { autoAlpha: 1 }, { autoAlpha: 0, duration: reduced ? 0.04 : 0.085 }, reduced ? 0.23 : 0.565)
       timeline.fromTo(liquidCanvas ? [footage, liquidCanvas] : footage, { opacity: 0 }, { opacity: 1, duration: reduced ? 0.04 : 0.022 }, reduced ? 0.23 : JOURNEY.reveal)
       timeline.fromTo([shade, controls], { opacity: 0 }, { opacity: 1, duration: reduced ? 0.1 : 0.05 }, reduced ? 0.3 : JOURNEY.controls)
       // The label film's one line closes in once the crowd shot has had its own moment (it starts at journey .868)
@@ -624,26 +589,24 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       // OMRI, the signs, DOTS, the sign); ARE over Drop it, EVERYWHERE. over the crowd
       smoothFirstShot && splitWords ? [[0.6972, 0.7679], [0.816, 0.8925], [0.9057, 1.04]] : smoothFirstShot ? [[0.905, 1.04]] : [[0.695, 0.78], [0.8, 0.885], [0.91, 1.04]]
       beats.forEach(([start, end], index) => {
-        const knockout = knockouts[index]
-        if (!reduced && knockout) {
+        const view = knockouts?.views[index]
+        if (!reduced && view) {
           // Darkness closes around the giant word, then the camera either flies through one of its
           // letters or the darkness lifts off. The last word is gone just as the page takes over.
           const leave = Math.min(end, 1)
-          timeline.fromTo(knockout.layer, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.02 }, start - 0.005)
-          timeline.fromTo(knockout.view, { scale: 1.45 }, { scale: 1, duration: 0.035, ease: "power3.out" }, start - 0.005)
+          timeline.fromTo(view, { alpha: 0 }, { alpha: 1, duration: 0.02 }, start - 0.005)
+          timeline.fromTo(view, { scale: 1.45 }, { scale: 1, duration: 0.035, ease: "power3.out" }, start - 0.005)
           // A long-held line drifts slowly toward the reader instead of standing still
           const drift = smoothFirstShot && !splitWords ? 1.12 : 1
-          if (drift !== 1) timeline.fromTo(knockout.view, { scale: 1 }, { scale: drift, duration: leave - 0.03 - (start + 0.03), ease: "none", immediateRender: false }, start + 0.03)
+          if (drift !== 1) timeline.fromTo(view, { scale: 1 }, { scale: drift, duration: leave - 0.03 - (start + 0.03), ease: "none", immediateRender: false }, start + 0.03)
           // The outline only shapes the word at rest; it would thicken as the camera dives
-          if (knockout.outline) timeline.fromTo(knockout.outline, { opacity: 1 }, { opacity: 0, duration: 0.01, ease: "none", immediateRender: false }, leave - 0.03)
-          if (knockout.zoom) {
-            // The label film's dives end in the middle of the screen, not out at the letter's side
-            const pan = smoothFirstShot ? 1 : 0
-            timeline.fromTo(knockout.view, { scale: drift, pan: 0 }, { scale: 34, pan, duration: 0.03, ease: "power3.in", immediateRender: false }, leave - 0.03)
-            timeline.to(knockout.layer, { autoAlpha: 0, duration: 0.012, ease: "none" }, leave - 0.012)
+          if (knockoutSet[index].outline) timeline.fromTo(view, { outline: 1 }, { outline: 0, duration: 0.01, ease: "none", immediateRender: false }, leave - 0.03)
+          if (knockoutSet[index].zoom) {
+            timeline.fromTo(view, { scale: drift, aim: 0 }, { scale: 34, aim: 1, duration: 0.03, ease: "power3.in", immediateRender: false }, leave - 0.03)
+            timeline.to(view, { alpha: 0, duration: 0.012, ease: "none" }, leave - 0.012)
           } else {
-            timeline.fromTo(knockout.view, { scale: 1 }, { scale: .92, duration: 0.02, ease: "power2.in", immediateRender: false }, leave - 0.02)
-            timeline.to(knockout.layer, { autoAlpha: 0, duration: 0.02, ease: "none" }, leave - 0.02)
+            timeline.fromTo(view, { scale: 1 }, { scale: .92, duration: 0.02, ease: "power2.in", immediateRender: false }, leave - 0.02)
+            timeline.to(view, { alpha: 0, duration: 0.02, ease: "none" }, leave - 0.02)
           }
           return
         }
@@ -655,7 +618,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       if (continueStory && story && header) {
         timeline.addLabel("label", 1.08).addLabel("connection", 1.425).addLabel("curator", 1.26).addLabel("reading", 1.5)
         timeline.fromTo(stage, { backgroundColor: "#0b0c0b" }, { backgroundColor: "#e9e5dc", duration: 0.22 }, 1)
-        if (reduced || !knockouts[2]) timeline.to(captions[2], { opacity: 0, y: reduced ? 0 : -24, duration: 0.05 }, 1)
+        if (reduced || !knockouts?.views[2]) timeline.to(captions[2], { opacity: 0, y: reduced ? 0 : -24, duration: 0.05 }, 1)
         timeline.to(shade, { opacity: 0, duration: 0.12 }, 1)
         timeline.to(controls, { opacity: 0, duration: 0.05 }, 1)
         // The original film remains the same element and keeps its aspect ratio.
@@ -745,6 +708,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
     observer.observe(section)
     void document.fonts.ready.then(scheduleRefresh)
     phoneFraming.addEventListener("change", updateFraming)
+    window.addEventListener("resize", recentre)
     document.addEventListener("visibilitychange", scheduleRefresh)
     return () => {
       disposed = true
@@ -754,6 +718,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       portraitScrubber.dispose()
       filmScrubber.dispose()
       phoneFraming.removeEventListener("change", updateFraming)
+      window.removeEventListener("resize", recentre)
+      if (knockouts) gsap.killTweensOf(knockouts.centre)
       document.removeEventListener("visibilitychange", scheduleRefresh)
       window.removeEventListener("load", schedulePreload)
       portraitVideo.removeEventListener("canplaythrough", preloadFilm)
@@ -911,19 +877,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           </div>
           <canvas className={styles.liquid} ref={liquidRef} aria-hidden="true" />
           <div className={styles.filmShade} aria-hidden="true" />
-          {knockoutSet.map(({ lines }, index) => <div key={lines.join(" ")} className={styles.knockout} ref={node => { knockoutRefs.current[index] = node }} aria-hidden="true">
-            <svg preserveAspectRatio="none" focusable="false">
-              <defs>
-                <mask id={`${knockoutId}-${index}`} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
-                  <rect width="100%" height="100%" fill="#fff" />
-                  <g data-knockout-word><text data-knockout-text fill="#000">{lines.map(line => <tspan key={line}>{line}</tspan>)}</text></g>
-                </mask>
-              </defs>
-              <rect width="100%" height="100%" fill="#0b0c0b" mask={`url(#${knockoutId}-${index})`} />
-              {knockoutSet[index].outline && <g data-knockout-outline><text fill="none" stroke="rgb(241 238 231 / .5)" strokeWidth="1.5" vectorEffect="non-scaling-stroke">{lines.map(line => <tspan key={line}>{line}</tspan>)}</text></g>}
-              <text data-knockout-probe visibility="hidden">{lines.map(line => <tspan key={line}>{line}</tspan>)}</text>
-            </svg>
-          </div>)}
+          <canvas className={styles.knockout} ref={knockoutRef} aria-hidden="true" />
           <div className={styles.caption} aria-hidden="true">{["DOTS", "ARE", "EVERYWHERE."].map((text, index) => <p key={text} className={styles[`beat${index}`]}>{text}</p>)}</div>
           <div className={styles.controls}><button onClick={replay} aria-label="Replay opener"><RotateCcw size={15} aria-hidden="true" /><span>Replay</span></button></div>
           {continueStory && <button className={styles.skip} ref={skipRef} onClick={skipIntro}>Skip intro<ArrowDown size={14} aria-hidden="true" /></button>}
