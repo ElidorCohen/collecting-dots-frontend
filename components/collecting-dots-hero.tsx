@@ -7,6 +7,7 @@ import { useGSAP } from "@gsap/react"
 import { ArrowDown, ArrowUpRight, Pause, Play, RotateCcw } from "lucide-react"
 import { createKnockoutWords, type KnockoutWord } from "@/lib/knockout-words"
 import { createLiquidReveal, MAX_DROPS } from "@/lib/liquid-reveal"
+import { createScrollClock } from "@/lib/scroll-clock"
 import { createScrollFrames } from "@/lib/scroll-frames"
 import { createScrollVideo } from "@/lib/scroll-video"
 import CollectingDotsStory from "./collecting-dots-story"
@@ -315,8 +316,14 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
 
     // The label film's dives end in the middle of the screen, not out at the letter's side
     const drawKnockouts = () => knockouts?.draw(smoothFirstShot)
-    // The chapter rail keeps to the same middle as the words
-    const alignRail = () => { if (chapterRail && knockouts) chapterRail.style.translate = `0 ${(knockouts.centre.y - geometry.height / 2).toFixed(1)}px` }
+    // The chapter rail keeps to the same middle as the words. It moves there as the film opens: over OMRI it
+    // stays put, so nothing slides on its own while the first scroll hides the browser's bar.
+    let railShare = 0, railAt = ""
+    const alignRail = () => {
+      if (!chapterRail || !knockouts) return
+      const next = `0 ${((knockouts.centre.y - geometry.height / 2) * railShare).toFixed(1)}px`
+      if (next !== railAt) chapterRail.style.translate = railAt = next
+    }
     // The words stand in the middle of what the visitor sees. On phones the stage is one small screen tall (the
     // browser's bar shown); once the bar slides away the screen is taller, and the words glide to its new middle.
     const knockoutMiddle = () => {
@@ -434,6 +441,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
         if (lastControls !== controlsState) { stage.dataset.controls = lastControls = controlsState }
         stage.dataset.journeyProgress = String(progress)
         drawKnockouts()
+        railShare = smoothstep(clamp((progress - JOURNEY.reveal) / (JOURNEY.film - JOURNEY.reveal)))
+        alignRail()
         let chapter = 0
         chapters.forEach(({ start }, index) => {
           if (progress >= start) chapter = index
@@ -659,9 +668,16 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
           .fromTo(timeline, { time: filmStart }, { time: filmEnd, duration: (filmEnd - filmStart) * filmSpan, immediateRender: !portraitIntro }, lead)
           .to(timeline, { time: journeyLength, duration: journeyLength - filmEnd })
       }
+      // Phones: Safari reports the scroll only ten times a second while its bar slides, which is every visit's
+      // first scroll. The scene then follows a clock that fills in the frames between (lib/scroll-clock).
+      const clocked = inMemory() && !reduced && scrollTimeline !== timeline
+      const seek = (y: number) => { if (trigger) scrollTimeline.progress(clamp((y - trigger.start) / Math.max(1, trigger.end - trigger.start))) }
+      const scrollClock = clocked ? createScrollClock(seek) : null
       trigger = ScrollTrigger.create({
-        trigger: section, animation: scrollTimeline, start: "top top", end: () => `+=${geometry.range}`,
-        scrub: true, invalidateOnRefresh: true, onRefreshInit: measure, onRefresh: render,
+        trigger: section, start: "top top", end: () => `+=${geometry.range}`, onRefreshInit: measure,
+        ...(scrollClock ? {
+          onUpdate: () => { if (!refreshing) scrollClock.update() }, onRefresh: () => { seek(scrollClock.position()); render() },
+        } : { animation: scrollTimeline, scrub: true, invalidateOnRefresh: true, onRefresh: render }),
       })
       // Only this class switch runs beyond the story; the scroll clock is unchanged.
       if (continueStory && header) ScrollTrigger.create({
@@ -684,6 +700,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       scrollTimeline.progress(trigger.progress)
       render()
       return () => {
+        scrollClock?.dispose()
         renderCurrent = () => undefined; trigger = undefined
         scrollForTimeRef.current = () => null
         journeyTimeRef.current = () => null
