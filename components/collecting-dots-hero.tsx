@@ -260,6 +260,8 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       // The first scrolls turn OMRI's head and gather the dots at his hand (about four seconds): those frames
       // arrive one by one right after the first pass, before the rest of the film gets finer
       opening: 96,
+      // Eleven pixels of scroll per frame: an ordinary flick runs through over a hundred frames a second
+      small: 4,
       onOpening: () => preloadFilm(),
       smoothing: touchSmoothing,
       onReady: ready => { setPortraitFramesReady(ready); if (ready) setMotionError(false) },

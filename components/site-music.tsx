@@ -366,13 +366,23 @@ export default function SiteMusic() {
   useEffect(() => {
     const controller = new AbortController()
     let armed = false
-    const events = ["pointerdown", "keydown", "touchend"] as const
+    const events = ["pointerdown", "keydown", "touchstart", "touchmove", "touchend"] as const
     const disarm = () => { if (armed) events.forEach(type => window.removeEventListener(type, onFirstGesture, true)); armed = false }
+    const arm = () => { if (!armed) events.forEach(type => window.addEventListener(type, onFirstGesture, { capture: true, passive: true })); armed = true }
+    let scrolled = false
     function onFirstGesture(event: Event) {
-      // The player handles its own buttons; pressing one first should not start and then stop the music.
-      if (dockRef.current?.contains(event.target as Node)) { disarm(); return }
+      // A finger that scrolls may not start sound on a phone, and trying to (the audio system wakes up, plays
+      // and is stopped again) stalled the very first scroll: only a tap counts, once the finger lifts.
+      if (event.type === "touchstart") { scrolled = false; return }
+      if (event.type === "touchmove") { scrolled = true; return }
+      if (event.type === "touchend" && scrolled) return
+      if (event.type === "pointerdown" && (event as PointerEvent).pointerType === "touch") return
       disarm()
-      if (wanted.current && !held.current) void start()
+      // The player handles its own buttons; pressing one first should not start and then stop the music.
+      if (dockRef.current?.contains(event.target as Node)) return
+      // A tap the browser did not accept leaves the next one its chance
+      const silent = () => wanted.current && !held.current && !controller.signal.aborted && decks().every(deck => !deck || deck.paused)
+      if (silent()) void start().then(started => { if (!started && silent()) arm() })
     }
     // Start from the list saved with the site (shuffled), so the first track's link is asked for straight away;
     // the current list (rebuilt hourly) replaces it in the background.
@@ -397,8 +407,7 @@ export default function SiteMusic() {
       if (await start()) return
       if (controller.signal.aborted || !wanted.current) return
       setWaiting(true)
-      armed = true
-      events.forEach(type => window.addEventListener(type, onFirstGesture, { capture: true, passive: true }))
+      arm()
     }
     void begin(shuffle(snapshot as Track[]))
     let attempts = 0, retry = 0

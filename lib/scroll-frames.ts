@@ -3,11 +3,14 @@ import { canDecodeFrames, decodeFrame, loadFrame } from "./frame-decoder"
 // Decoded frames kept around the one on screen, in the direction of the scroll and behind it. Each is a full
 // picture in memory (about 4MB), so the rest stay as downloaded files until the scroll comes near them.
 const AHEAD = 14, BEHIND = 6
-// Every 16th frame is also kept small, so a fast flick always has a picture close to where it is
+// Every 16th frame (or more, see `small`) is also kept small, so a fast flick always has a picture close to where it is
 const COARSE = 16
 // Decodes under way at once: enough to keep both workers busy, few enough that a change of direction is answered soon
 const DECODES = 4
-// A film resting at its very start or end for this long keeps only its nearest frames in memory
+// Downloads under way at once
+const REQUESTS = 10
+// A film that has played out and rests at its end for this long keeps only its nearest frames in memory. One
+// resting at its start keeps the frames ahead: that is where the visitor's first scroll goes.
 const REST = 3000, RESTING = 3
 
 type Picture = ImageBitmap | HTMLImageElement
@@ -24,7 +27,7 @@ const heightOf = (picture: Picture) => "naturalHeight" in picture ? picture.natu
  */
 export function createScrollFrames(
   canvas: HTMLCanvasElement,
-  { count, url, onReady, onError, smoothing = () => 0, opening = 0, onOpening, cuts = [], size, skips = [] }: {
+  { count, url, onReady, onError, smoothing = () => 0, opening = 0, onOpening, cuts = [], size, skips = [], small = COARSE }: {
     count: number
     /** Frames at the very start loaded in full right after the first pass: the first scroll lands there, usually
      *  before the later passes are in, and a coarse opening holds one picture and then jumps. */
@@ -38,6 +41,9 @@ export function createScrollFrames(
     smoothing?: () => number
     /** Progress points (0-1) where the film jumps past frames it leaves out: the smoothing never glides across one. */
     cuts?: readonly number[]
+    /** Every how many frames a small copy is kept (a divisor of 16). A film that runs through many frames in a
+     *  short scroll needs them closer together, so a flick faster than the decoder still moves in small steps. */
+    small?: number
     /** The size of the frames themselves, in pixels. */
     size: { width: number; height: number }
     /** Frame ranges [first, last] the film never shows: they are not downloaded, and the frames after one are
@@ -53,7 +59,7 @@ export function createScrollFrames(
   let decoder = false, direction = 1, version = 0, restTimer = 0, resting = false
   const context = canvas.getContext("2d", { alpha: false })
   let fraction = 0, shown = 0, lastTick = 0, frame = 0
-  let drawn = -1, drawnWidth = 0, drawnHeight = 0
+  let drawn = "", drawnWidth = 0, drawnHeight = 0
   let started = false, ready = false, disposed = false, generation = 0
   const pending = new Set<HTMLImageElement>()
   const release = (picture?: Picture) => { if (picture && "close" in picture) picture.close() }
@@ -77,7 +83,11 @@ export function createScrollFrames(
     for (const stride of [COARSE, 8, 4, 2, 1]) {
       for (let i = 0; i < count; i += stride) add(i)
       add(count - 1)
-      if (stride === COARSE) { firstPass = list.length; for (let i = 0; i < Math.min(opening, count); i++) add(i) }
+      if (stride === COARSE) {
+        firstPass = list.length
+        // The opening fills in evenly too: a visitor who scrolls at once meets small steps, not a gap
+        for (const step of [4, 2, 1]) for (let i = 0; i < Math.min(opening, count); i += step) add(i)
+      }
     }
     return list
   })()
@@ -87,17 +97,43 @@ export function createScrollFrames(
 
   /** The loaded picture closest to a frame: a sharp one when it is about as close as the small copies. */
   const nearest = (target: number) => {
-    let sharp = -1, small = -1
+    let sharp = -1, soft = -1
     near.forEach((_, index) => { if (sharp < 0 || Math.abs(index - target) < Math.abs(sharp - target)) sharp = index })
-    coarse.forEach((_, index) => { if (small < 0 || Math.abs(index - target) < Math.abs(small - target)) small = index })
-    if (sharp >= 0 && (small < 0 || Math.abs(sharp - target) <= Math.abs(small - target) + 2)) return { index: sharp, picture: near.get(sharp)! }
-    return small >= 0 ? { index: small + .5, picture: coarse.get(small)! } : null
+    coarse.forEach((_, index) => { if (soft < 0 || Math.abs(index - target) < Math.abs(soft - target)) soft = index })
+    if (sharp >= 0 && (soft < 0 || Math.abs(sharp - target) <= Math.abs(soft - target) + 2)) return { index: `${sharp}`, picture: near.get(sharp)! }
+    return soft >= 0 ? { index: `${soft}s`, picture: coarse.get(soft)! } : null
   }
 
-  // Keeps the frames around the scroll position decoded: the next ones in its direction first
+  /** The closest loaded pictures on either side of a position, when they are near enough to fade between. */
+  const between = (position: number) => {
+    if (small >= COARSE) return null
+    const side = (after: boolean) => {
+      let best = -1, picture: Picture | undefined, cost = Infinity
+      // A sharp picture is worth a frame's more distance than a small copy
+      const look = (extra: number) => (candidate: Picture, index: number) => {
+        const distance = after ? index - position : position - index
+        if (distance >= 0 && distance + extra < cost) { best = index; picture = candidate; cost = distance + extra }
+      }
+      near.forEach(look(0)); coarse.forEach(look(1))
+      return picture && { index: best, picture }
+    }
+    const before = side(false), after = side(true)
+    return before && after && after.index - before.index <= small + 1 ? { before, after } : null
+  }
+
+  // How long a frame takes from being asked for to being ready, in ms (follows what this phone really does)
+  let wait = 40
+  // Keeps the frames around the scroll position decoded: the ones about to be shown first
   const feed = () => {
     if (!decoder || disposed) return
     const centre = placeOf(Math.round(shown * (count - 1))), goal = placeOf(Math.round(fraction * (count - 1)))
+    // The picture closes in on the scroll position at this many frames per ms, so a frame asked for now is ready
+    // `lead` frames from here. Where the scroll passes frames faster than they can be decoded, only every 2nd,
+    // 4th or 8th is asked for: evenly spaced pictures on time, rather than each one in turn and always too late.
+    const lag = smoothing(), speed = lag > 0 ? Math.abs(goal - centre) / (lag * 1000) : 0
+    const needed = Math.max(speed * 1000 / 60, speed * wait / DECODES)
+    const stride = needed <= 1.5 ? 1 : needed <= 3 ? 2 : needed <= 6 ? 4 : 8
+    const lead = Math.min(Math.abs(goal - centre), speed * wait), aim = centre + Math.sign(goal - centre) * lead
     const from = Math.min(centre, goal), to = Math.max(centre, goal)
     const low = from - (resting ? RESTING : direction > 0 ? BEHIND : AHEAD), high = to + (resting ? RESTING : direction > 0 ? AHEAD : BEHIND)
     // A little slack, so a small move back and forth never throws away what it needs next
@@ -110,15 +146,16 @@ export function createScrollFrames(
       let best = -1, bestCost = Infinity
       for (let position = Math.max(0, low); position <= Math.min(played.length - 1, high); position++) {
         const index = played[position]
-        if (!files[index] || near.has(index) || decoding.has(index)) continue
-        // Frames already passed matter less than the ones the scroll is heading for
-        const offset = (position - goal) * direction, cost = offset >= 0 ? offset : -offset * 2.5
+        if ((position % stride && position !== goal) || !files[index] || near.has(index) || decoding.has(index)) continue
+        // Frames already passed matter less than the ones still to come
+        const offset = (position - aim) * direction, cost = offset >= 0 ? offset : -offset * 2.5
         if (cost < bestCost) { best = index; bestCost = cost }
       }
       if (best < 0) return
-      const index = best, run = generation
+      const index = best, run = generation, asked = performance.now()
       decoding.add(index)
       decodeFrame(index, url(index)).then(picture => {
+        wait += (Math.min(400, performance.now() - asked) - wait) * .2
         decoding.delete(index)
         if (disposed || run !== generation) { release(picture); return }
         near.set(index, picture)
@@ -146,15 +183,22 @@ export function createScrollFrames(
   const draw = (position: number) => {
     if (!context) return
     const below = Math.floor(position), above = Math.min(count - 1, below + 1)
-    let key: number, base = near.get(below), over: Picture | undefined, blend = 0
-    if (base) {
-      const next = above === below ? undefined : near.get(above)
+    let key: string, base = near.get(below), over: Picture | undefined, blend = 0
+    const next = above === below ? undefined : near.get(above), pair = base && (next || above === below) ? null : between(position)
+    if (pair) {
+      // The scroll runs ahead of the decoder: fade between the pictures on either side, so the film keeps moving
+      // on every screen frame instead of holding one and jumping to the next
+      const span = pair.after.index - pair.before.index
+      blend = span ? Math.round((position - pair.before.index) / span * BLEND_STEPS) / BLEND_STEPS : 0
+      base = pair.before.picture; over = pair.after.picture
+      key = `${pair.before.index}${near.has(pair.before.index) ? "" : "s"}-${pair.after.index}${near.has(pair.after.index) ? "" : "s"}+${blend}`
+    } else if (base) {
       if (next) blend = Math.round((position - below) * BLEND_STEPS) / BLEND_STEPS
-      if (blend >= 1) { base = next!; blend = 0; key = above } else { over = next; key = below + blend }
+      if (blend >= 1) { base = next!; blend = 0; key = `${above}` } else { over = next; key = `${below}+${blend}` }
     } else {
       const close = nearest(position)
       if (!close) return
-      base = close.picture; key = close.index
+      base = close.picture; key = `${close.index}`
     }
     if (!boxWidth) readBox()
     // Backing store at the shown size, up to twice the CSS pixels, and never finer than the pictures themselves:
@@ -188,7 +232,7 @@ export function createScrollFrames(
   }
   const rest = () => {
     window.clearTimeout(restTimer)
-    if (!decoder || resting || (shown > 0 && shown < 1)) return
+    if (!decoder || resting || shown < 1) return
     restTimer = window.setTimeout(() => { resting = true; feed() }, REST)
   }
   const schedule = () => { if (!frame && !disposed) frame = window.requestAnimationFrame(tick) }
@@ -208,16 +252,16 @@ export function createScrollFrames(
         if (!ready && (loaded >= firstPass || next >= order.length)) {
           if (!arrived || (decoder && !coarse.size)) {
             if (loaded >= order.length) { onReady(false); onError(); return }
-          } else { ready = true; shown = fraction; onReady(true); drawn = -1; schedule() }
+          } else { ready = true; shown = fraction; onReady(true); drawn = ""; schedule() }
         }
         if (decoder) feed()
         // A frame closer to the one on screen just arrived
-        else if (ready && Math.abs(index - Math.round(shown * (count - 1))) <= 16) { drawn = -1; schedule() }
+        else if (ready && Math.abs(index - Math.round(shown * (count - 1))) <= 16) { drawn = ""; schedule() }
         pump()
       }
       if (decoder) {
-        // The first pass is decoded small straight away; every other frame waits as a file until it is needed
-        if (loaded < firstPass && (index % COARSE === 0 || index === count - 1)) {
+        // The small copies are decoded straight away; every other frame waits as a file until it is needed
+        if (index % small === 0 || index === count - 1) {
           decodeFrame(index, url(index), { width: Math.round(size.width / 2), height: Math.round(size.height / 2) }).then(picture => {
             if (disposed || run !== generation) { release(picture); return }
             release(coarse.get(index)); coarse.set(index, picture); done(true)
@@ -234,7 +278,7 @@ export function createScrollFrames(
       image.decode().then(() => finish(true), () => finish(image.complete && image.naturalWidth > 0))
     }
     // A handful of requests at a time, so the first pass is not queued behind the rest
-    for (let i = 0; i < 6; i++) pump()
+    for (let i = 0; i < REQUESTS; i++) pump()
   }
   const prepare = () => {
     if (started || disposed) return
@@ -243,7 +287,7 @@ export function createScrollFrames(
     load()
   }
   // Redraw when the canvas changes size (rotation, the address bar showing and hiding)
-  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => { readBox(); drawn = -1; schedule() }) : null
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => { readBox(); drawn = ""; schedule() }) : null
   observer?.observe(canvas)
 
   return {
@@ -262,7 +306,7 @@ export function createScrollFrames(
       generation++; files.fill(false); decoding.clear(); releaseAll()
       prepare()
     },
-    refreshSource() { readBox(); drawn = -1; schedule() },
+    refreshSource() { readBox(); drawn = ""; schedule() },
     /** Changes whenever the canvas shows something new. */
     version: () => version,
     dispose() {
