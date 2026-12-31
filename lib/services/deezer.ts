@@ -51,7 +51,12 @@ export interface DeezerPreviewResult {
   previewUrl: string | null;
   deezerTrackId: number | null;
   error?: string;
+  /** Deezer turned the request away for coming too soon; the track itself may be fine */
+  tooSoon?: boolean;
 }
+
+// Deezer allows about 50 requests in 5 seconds and turns the rest away (error code 4)
+const QUOTA_CODE = 4, QUOTA_PAUSE = 5000, QUOTA_RETRIES = 2;
 
 export class DeezerService {
   private baseUrl = 'https://api.deezer.com/2.0';
@@ -98,6 +103,7 @@ export class DeezerService {
           previewUrl: null,
           deezerTrackId: null,
           error: data.error.message || 'Track not found on Deezer',
+          tooSoon: data.error.code === QUOTA_CODE,
         };
       }
 
@@ -144,11 +150,23 @@ export class DeezerService {
   }
 
   /**
-   * Batch fetch preview URLs for multiple ISRCs
+   * Batch fetch preview URLs for multiple ISRCs. The ones Deezer turned away for its quota are asked for again
+   * after a pause: the label playlist alone is longer than the quota, and those songs lost their preview.
    * @param isrcs - Array of ISRCs
    * @returns Map of ISRC to preview result
    */
   async getTrackPreviewsByIsrcs(isrcs: string[]): Promise<Map<string, DeezerPreviewResult>> {
+    const results = await this.lookUp(isrcs);
+    for (let retry = 0; retry < QUOTA_RETRIES; retry++) {
+      const turnedAway = [...results.values()].filter(result => result.tooSoon).map(result => result.isrc);
+      if (!turnedAway.length) break;
+      await new Promise(resolve => setTimeout(resolve, QUOTA_PAUSE));
+      (await this.lookUp(turnedAway)).forEach((result, isrc) => results.set(isrc, result));
+    }
+    return results;
+  }
+
+  private async lookUp(isrcs: string[]): Promise<Map<string, DeezerPreviewResult>> {
     const results = new Map<string, DeezerPreviewResult>();
     
     // Filter out empty ISRCs

@@ -5,6 +5,9 @@ import { withCors } from '@/lib/cors';
 import { unstable_cache } from 'next/cache';
 import { getEnrichedPlaylist } from '@/lib/services/playlist-cache';
 
+// Room for the roster and the playlist lookup after it
+export const maxDuration = 60;
+
 // The roster takes 4-9s to build (Dropbox, then a Spotify lookup per artist), so it is built once and
 // shared across servers and deploys. After 5 minutes the saved copy is still answered at once while a
 // fresh one is built in the background, so dashboard changes show up within minutes.

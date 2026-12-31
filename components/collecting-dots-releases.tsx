@@ -93,6 +93,15 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
     return refreshing.current
   }
 
+  // One release's link, for a play that cannot wait for the whole catalogue; that is the way back if it fails.
+  async function refreshPreview(release: LabelRelease) {
+    if (release.deezerId) {
+      const answer = await fetch(`/api/music/preview?id=${release.deezerId}`).then(response => response.ok ? response.json() : null).catch(() => null)
+      if (answer?.url) { freshPreviews.current.set(release.id, answer.url); return }
+    }
+    await refreshPreviews()
+  }
+
   useEffect(() => {
     freshPreviews.current.clear()
     previewsExpire.current = Math.min(...releases.map(release => previewExpiry(release.previewUrl)))
@@ -104,7 +113,9 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       if (!Number.isFinite(wait)) return
       if (wait > 0) { timer = window.setTimeout(plan, Math.min(wait, 2 ** 31 - 1)); return }
       // Hidden tabs wait; returning to the page refreshes straight away.
-      if (document.visibilityState === "visible") refreshPreviews().then(plan, () => { timer = window.setTimeout(plan, 30_000) })
+      // The server may answer with its saved copy, links expired and all, while it builds a new one: ask again shortly.
+      const again = () => { if (previewsExpire.current - Date.now() > 60_000) plan(); else timer = window.setTimeout(plan, 10_000) }
+      if (document.visibilityState === "visible") refreshPreviews().then(again, () => { timer = window.setTimeout(plan, 30_000) })
     }
     const returned = () => { if (document.visibilityState === "visible") plan() }
     plan()
@@ -269,7 +280,7 @@ export default function CollectingDotsReleases({ preview = false }: { preview?: 
       setPlaying(release.id)
       audio.src = SILENCE
       void audio.play().catch(() => undefined)
-      try { await refreshPreviews() } catch { /* The retry below reports the failure. */ }
+      try { await refreshPreview(release) } catch { /* The retry below reports the failure. */ }
       if (request !== playRequest.current) return
       url = freshPreviews.current.get(release.id) ?? url
     }

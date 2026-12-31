@@ -13,6 +13,8 @@ export interface LabelRelease {
   duration: string
   url: string
   previewUrl: string | null
+  /** Set when the preview is Deezer's: its link expires, and a fresh one can be asked for by this id. */
+  deezerId: number | null
   /** Spotify's 0–100 score; it weighs recent plays most. */
   popularity: number
 }
@@ -26,6 +28,7 @@ type FeedTrack = {
   external_urls?: { spotify?: string }
   preview_url?: string | null
   deezer_preview_url?: string | null
+  deezer_track_id?: number | null
   popularity?: number
 }
 
@@ -50,6 +53,7 @@ export function mapLabelReleases(rows: { track?: FeedTrack | null }[]): LabelRel
       duration,
       url: track.external_urls?.spotify || `https://open.spotify.com/track/${track.id}`,
       previewUrl: track.preview_url || track.deezer_preview_url || null,
+      deezerId: track.deezer_preview_url ? track.deezer_track_id ?? null : null,
       popularity: track.popularity ?? 0,
     }]
   // Most played first; equal scores keep the newest release ahead
