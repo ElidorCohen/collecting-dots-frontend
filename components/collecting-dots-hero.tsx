@@ -94,12 +94,13 @@ const JOURNEY = {
 // Where Skip lands: the story fully composed, just before the hero releases the page.
 const STORY_REST = 1.5
 // The Play button walks the whole opener on its own: [journey time reached, seconds to get there].
-// OMRI's gesture runs a little faster than filmed, the film a little slower than cut, so each shot can be read.
+// These set each part's share of the time; PLAY_SPEED sets the pace of the whole walk (Omri's note: 19s was too slow).
+const PLAY_SPEED = 1.4
 const AUTOPLAY: readonly (readonly [number, number])[] = [
   [JOURNEY.motion, 0.25],             // the title lets go of its coral dot (barely moves: kept short so Play answers at once)
   [JOURNEY.motion + JOURNEY.motionDuration, 5.6], // OMRI gathers the dots and flicks them
   [JOURNEY.film, 1.3],                // the dots open into the film
-  [1.04, 8.5], // about 1.6s per shot, and the closing line has its own moment                          // the label film and its three words
+  [1.04, 8.5],                        // the label film and its three words, the closing line with its own moment
   [STORY_REST, 2.8],                  // the film settles into the story
 ]
 // The three-word film is WORD_FILM_STRETCH longer: the film itself (8.5s * .35/.39 of that segment) stretches, its tail doesn't
@@ -794,7 +795,7 @@ export default function CollectingDotsHero({ preview = false, continueStory = fa
       const top = scrollForTimeRef.current(clock.time)
       if (top !== null) window.scrollTo({ top, behavior: "instant" })
     }
-    const timeline = gsap.timeline({ onComplete: () => setPlayState("idle") })
+    const timeline = gsap.timeline({ onComplete: () => setPlayState("idle") }).timeScale(PLAY_SPEED)
     let from = 0
     const plan = smoothFirstShot && splitWords ? WORD_AUTOPLAY : AUTOPLAY
     plan.forEach(([until, seconds], index) => {

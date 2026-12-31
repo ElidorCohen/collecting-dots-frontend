@@ -148,7 +148,8 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
       const leftY = gsap.quickSetter(left, "y", "px"), rightY = gsap.quickSetter(right, "y", "px")
       const leftRotation = gsap.quickSetter(left, "rotation", "deg"), rightRotation = gsap.quickSetter(right, "rotation", "deg")
       const leftOpacity = gsap.quickSetter(left, "opacity"), rightOpacity = gsap.quickSetter(right, "opacity"), darkOpacity = gsap.quickSetter(dark, "opacity")
-      const shadeOpacity = gsap.quickSetter(shade, "opacity"), emptyOpacity = empty.length ? gsap.quickSetter(empty, "opacity") : undefined
+      const shadeOpacity = gsap.quickSetter(shade, "opacity")
+      const emptyOpacity = empty.length ? gsap.quickSetter(empty, "opacity") : undefined, emptyY = empty.length ? gsap.quickSetter(empty, "y", "px") : undefined
       const headingOpacity = gsap.quickSetter(heading, "opacity"), headingY = gsap.quickSetter(heading, "y", "px"), footerOpacity = gsap.quickSetter(footer, "opacity")
       const photoOpacity = photos.map(photo => gsap.quickSetter(photo, "opacity"))
       const ticketSetters = tickets.map(ticket => ({ y: gsap.quickSetter(ticket, "y", "px"), scaleX: gsap.quickSetter(ticket, "scaleX"), scaleY: gsap.quickSetter(ticket, "scaleY"), rotate: gsap.quickSetter(ticket, "rotation", "deg"), opacity: gsap.quickSetter(ticket, "opacity") }))
@@ -177,7 +178,9 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
         const selected = Math.min(Math.max(0, tickets.length - 1), Math.floor(position + .5))
         if (selected !== lastActive) { lastActive = selected; setActive(selected) }
         shadeOpacity(clamp(intro / .55))
-        emptyOpacity?.(clamp(intro / .55))
+        // The empty message rises onto the closed doors where a ticket would
+        const arrived = clamp((intro - .45) / .55)
+        emptyOpacity?.(arrived); emptyY?.((1 - arrived) * geometry.height * .12)
         // Attributes only when they change: each one makes the browser look at the whole stage's styles again
         const ready = String(intro >= .99)
         if (stage.dataset.eventsReady !== ready) stage.dataset.eventsReady = ready
@@ -264,7 +267,7 @@ export default function CollectingDotsEvents({ mock = false }: { mock?: boolean 
           <button className={styles.detailsButton} onClick={() => showProgramme(event)}>Event details<ArrowUpRight size={18} /></button>
           <div className={styles.ticketStub}><span>{event.city}</span><i aria-hidden="true" /><span>{event.mock ? "PREVIEW" : "COLLECTING DOTS"}</span></div>
         </article>)}</div>
-        {!featured.length && <div className={styles.empty} role="status" data-event-empty>{loading ? "Gathering the programme…" : failed ? <>The programme is taking a moment.<button onClick={() => setLoadKey(value => value + 1)}>Try again</button></> : "The next gathering is taking shape. Check back for new dates."}</div>}
+        {!featured.length && <div className={styles.empty} data-none={!loading && !failed} role="status" data-event-empty>{loading ? "Gathering the programme…" : failed ? <>The programme is taking a moment.<button onClick={() => setLoadKey(value => value + 1)}>Try again</button></> : <><h3>No upcoming <span>events</span></h3><p>The next gathering is taking shape. New dates land here first.</p></>}</div>}
         <footer ref={footerRef} className={styles.footer}><p>From the collection.<br /><span>Into the crowd.</span></p><div className={styles.selectors} aria-label="Featured events">{featured.map((event, index) => <button key={event.id} aria-label={`Show ${event.city} event`} aria-pressed={current === index} onClick={() => moveTo.current(index)}><span>{String(index + 1).padStart(2, "0")}</span><i aria-hidden="true" /></button>)}</div><button className={styles.programmeButton} onClick={() => { setProgrammeTab(programme.upcoming.length ? "upcoming" : "past"); showProgramme() }} disabled={!events.length}>Full programme<span>({events.length})</span><ArrowUpRight size={18} /></button></footer>
       </div>
       <span className={styles.connector} ref={connectorRef} aria-hidden="true" data-events-connector />

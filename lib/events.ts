@@ -59,12 +59,12 @@ export function partitionEvents(events: LabelEvent[], today = new Date()) {
   return { upcoming: events.filter(event => event.timestamp >= boundary).sort((a, b) => a.timestamp - b.timestamp), past: events.filter(event => event.timestamp < boundary).sort((a, b) => b.timestamp - a.timestamp) }
 }
 
-/** The main section: upcoming events, latest additions first, then those from the last recentDays days (set in the dashboard). */
+/** The main section: upcoming events, latest additions first, then those from the last recentDays days (set in the dashboard).
+    Empty when there are neither: the section then says so, and older events stay in the full programme. */
 export function featuredEvents(events: LabelEvent[], today = new Date(), recentDays = 30) {
   const { upcoming, past } = partitionEvents(events, today)
   const cutoff = new Date(today.getFullYear(), today.getMonth(), today.getDate() - recentDays).getTime()
-  const current = [...upcoming.sort((a, b) => b.added - a.added), ...past.filter(event => event.timestamp >= cutoff)]
-  return (current.length ? current : past).slice(0, 3)
+  return [...upcoming.sort((a, b) => b.added - a.added), ...past.filter(event => event.timestamp >= cutoff)].slice(0, 3)
 }
 
 export const MOCK_EVENTS = mapLabelEvents([
